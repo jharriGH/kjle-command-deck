@@ -685,6 +685,84 @@ function AskBrainPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// Waiting-on-You panel — items parked on Jim
+// ---------------------------------------------------------------------------
+function WaitingPanel({ call }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const { status, data } = await call("GET", "/brain/waiting?limit=60").catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status === 200) setItems(data?.items ?? []);
+    else setErr(`HTTP ${status}`);
+  }, [call]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { const id = setInterval(load, 60000); return () => clearInterval(id); }, [load]);
+
+  const typeColor = (t) => t === "approve" ? "#FFD700" : "#00E5FF";
+  const typeLabel = (t) => t === "approve" ? "APPROVE" : "ANSWER";
+
+  return (
+    <div style={{
+      position: "relative", zIndex: 50,
+      background: items.length === 0 ? "#000810" : "rgba(255,215,0,0.04)",
+      borderBottom: `1px solid ${items.length > 0 ? "rgba(255,215,0,0.25)" : "rgba(0,34,51,0.6)"}`,
+      padding: "5px 12px", display: "flex", alignItems: "center", gap: 8,
+      flexShrink: 0, minHeight: 32, flexWrap: "wrap",
+    }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        {loading && <span className="spinner" />}
+        <span style={{
+          fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 9,
+          letterSpacing: "0.18em", textTransform: "uppercase",
+          color: items.length > 0 ? "#FFD700" : "#003344",
+        }}>
+          {items.length > 0 ? `⚡ WAITING ON YOU (${items.length})` : "WAITING ON YOU"}
+        </span>
+      </div>
+
+      {err && <span className="error-txt">{err}</span>}
+
+      {items.length === 0 && !loading && !err && (
+        <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#003344" }}>
+          nothing's waiting on you
+        </span>
+      )}
+
+      {items.map((item, i) => (
+        <div key={item.id ?? i} style={{
+          display: "flex", alignItems: "center", gap: 5,
+          background: "rgba(0,8,16,0.6)",
+          border: `1px solid ${typeColor(item.type)}33`,
+          padding: "2px 8px", flexShrink: 0,
+        }}>
+          <span style={{
+            fontFamily: "'Share Tech Mono',monospace", fontSize: 8,
+            color: typeColor(item.type), letterSpacing: "0.08em",
+          }}>{typeLabel(item.type)}</span>
+          {item.project && (
+            <span className="tag" style={{ color: "#7ab", background: "rgba(0,34,51,0.4)" }}>{item.project}</span>
+          )}
+          <span style={{
+            fontFamily: "'Rajdhani',sans-serif", fontWeight: 600, fontSize: 11,
+            color: "#e0f4ff", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          }}>{item.title}</span>
+          <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", flexShrink: 0 }}>
+            {ago(item.created_at)}
+          </span>
+        </div>
+      ))}
+
+      <button className="btn-sm btn-cyan" style={{ marginLeft: "auto", fontSize: 8, padding: "2px 7px" }} onClick={load}>↻</button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Vault panel — static key list, kjreveal:// links
 // ---------------------------------------------------------------------------
 function VaultPanel() {
@@ -811,6 +889,9 @@ export default function KJCockpit() {
         </div>
         <div className="gold-rule" />
       </div>
+
+      {/* WAITING ON YOU — top of cockpit, visible when logged in */}
+      {gwKey && <WaitingPanel call={call} />}
 
       {/* MAIN GRID — only shown when logged in */}
       {gwKey && (
