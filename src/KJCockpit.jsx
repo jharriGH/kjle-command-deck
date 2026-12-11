@@ -685,106 +685,216 @@ function AskBrainPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
-// Waiting-on-You panel — items parked on Jim
+// Vault panel — gateway-backed reveal + add
+// ---------------------------------------------------------------------------
+function VaultPanel({ call }) {
+  const [revealed, setRevealed] = useState({});
+  const [revealing, setRevealing] = useState({});
+  const [revealErr, setRevealErr] = useState({});
+  const [showAdd, setShowAdd] = useState(false);
+  const [addForm, setAddForm] = useState({ project: "", service: "", key: "", value: "" });
+  const [addState, setAddState] = useState(null);
+
+  const kstr = (p, k) => `${p}/${k}`;
+
+  const reveal = async (project, key) => {
+    const id = kstr(project, key);
+    setRevealing(r => ({ ...r, [id]: true }));
+    setRevealErr(e => ({ ...e, [id]: null }));
+    const { status, data } = await call("GET", `/brain/vault/${encodeURIComponent(project)}/${encodeURIComponent(key)}/reveal`).catch(() => ({ status: 0, data: null }));
+    setRevealing(r => ({ ...r, [id]: false }));
+    if (status === 200 && data?.value !== undefined) {
+      setRevealed(r => ({ ...r, [id]: { value: data.value, visible: true } }));
+    } else {
+      setRevealErr(e => ({ ...e, [id]: `HTTP ${status}` }));
+    }
+  };
+
+  const hide = (project, key) => {
+    const id = kstr(project, key);
+    setRevealed(r => ({ ...r, [id]: { ...r[id], visible: false } }));
+  };
+
+  const copy = (val) => navigator.clipboard?.writeText(val).catch(() => {});
+
+  const addVault = async (e) => {
+    e.preventDefault();
+    setAddState("loading");
+    const { status } = await call("POST", "/brain/vault", addForm).catch(() => ({ status: 0 }));
+    if (status === 200 || status === 201) {
+      setAddState({ ok: true, msg: `${addForm.key} saved` });
+      setAddForm({ project: "", service: "", key: "", value: "" });
+      setTimeout(() => { setAddState(null); setShowAdd(false); }, 2500);
+    } else {
+      setAddState({ ok: false, msg: `HTTP ${status}` });
+    }
+  };
+
+  return (
+    <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners" style={{ height: "100%" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+        <button className="btn-sm btn-gold" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
+          {showAdd ? "CANCEL" : "+ ADD"}
+        </button>
+      </div>
+      {showAdd && (
+        <form onSubmit={addVault} style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4, borderBottom: "1px solid #002233", paddingBottom: 8 }}>
+          {["project", "service", "key"].map(f => (
+            <input key={f} className="compose-input" placeholder={f} value={addForm[f]}
+              onChange={e => setAddForm(a => ({ ...a, [f]: e.target.value }))} />
+          ))}
+          <input className="compose-input" type="password" placeholder="value"
+            value={addForm.value} onChange={e => setAddForm(a => ({ ...a, value: e.target.value }))} />
+          <button type="submit" className="btn-sm btn-gold" disabled={addState === "loading"}>
+            {addState === "loading" ? "…" : "SAVE TO VAULT"}
+          </button>
+          {addState && addState !== "loading" && (
+            <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: addState.ok ? "#00FF88" : "#FF2244" }}>
+              {addState.ok ? "✓ " : "✗ "}{addState.msg}
+            </div>
+          )}
+        </form>
+      )}
+      {VAULT_KEYS.map(({ project, key }) => {
+        const id = kstr(project, key);
+        const rev = revealed[id];
+        const busy = revealing[id];
+        const err = revealErr[id];
+        return (
+          <div className="vault-row" key={id} style={{ flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+              <div>
+                <span className="tag gold">{project}</span>
+                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#7ab" }}>{key}</span>
+              </div>
+              {!rev?.visible && (
+                <button className="btn-sm btn-gold" style={{ fontSize: 8 }} onClick={() => reveal(project, key)} disabled={busy}>
+                  {busy ? <span className="spinner" /> : "REVEAL"}
+                </button>
+              )}
+            </div>
+            {rev?.visible && (
+              <div style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", flexWrap: "wrap" }}>
+                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#00FF88", wordBreak: "break-all", flex: 1 }}>
+                  {rev.value}
+                </span>
+                <button className="btn-sm btn-green" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => copy(rev.value)}>COPY</button>
+                <button className="btn-sm btn-cyan" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => hide(project, key)}>HIDE</button>
+              </div>
+            )}
+            {err && <div className="error-txt" style={{ fontSize: 9 }}>{err}</div>}
+          </div>
+        );
+      })}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Waiting On You panel — /brain/waiting with answer/approve/deny actions
 // ---------------------------------------------------------------------------
 function WaitingPanel({ call }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
+  const [replyText, setReplyText] = useState({});
+  const [acting, setActing] = useState({});
+  const [flash, setFlash] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
-    const { status, data } = await call("GET", "/brain/waiting?limit=60").catch(() => ({ status: 0, data: null }));
+    const { status, data } = await call("GET", "/brain/waiting").catch(() => ({ status: 0, data: null }));
     setLoading(false);
-    if (status === 200) setItems(data?.items ?? []);
-    else setErr(`HTTP ${status}`);
+    if (status === 200) {
+      const arr = Array.isArray(data) ? data : (data?.items ?? data?.cards ?? []);
+      setItems(arr);
+    } else {
+      setErr(`HTTP ${status}`);
+    }
   }, [call]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const id = setInterval(load, 60000); return () => clearInterval(id); }, [load]);
+  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
 
-  const typeColor = (t) => t === "approve" ? "#FFD700" : "#00E5FF";
-  const typeLabel = (t) => t === "approve" ? "APPROVE" : "ANSWER";
+  const respond = async (title, action, text) => {
+    setActing(a => ({ ...a, [title]: true }));
+    setFlash(f => ({ ...f, [title]: null }));
+    const body = { title, action };
+    if (text?.trim()) body.text = text.trim();
+    const { status } = await call("POST", "/brain/respond", body).catch(() => ({ status: 0 }));
+    setActing(a => ({ ...a, [title]: false }));
+    if (status === 200) {
+      setFlash(f => ({ ...f, [title]: { ok: true, msg: `${action} sent` } }));
+      setReplyText(r => ({ ...r, [title]: "" }));
+      await load();
+    } else {
+      setFlash(f => ({ ...f, [title]: { ok: false, msg: `HTTP ${status}` } }));
+    }
+  };
 
   return (
-    <div style={{
-      position: "relative", zIndex: 50,
-      background: items.length === 0 ? "#000810" : "rgba(255,215,0,0.04)",
-      borderBottom: `1px solid ${items.length > 0 ? "rgba(255,215,0,0.25)" : "rgba(0,34,51,0.6)"}`,
-      padding: "5px 12px", display: "flex", alignItems: "center", gap: 8,
-      flexShrink: 0, minHeight: 32, flexWrap: "wrap",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-        {loading && <span className="spinner" />}
-        <span style={{
-          fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 9,
-          letterSpacing: "0.18em", textTransform: "uppercase",
-          color: items.length > 0 ? "#FFD700" : "#003344",
-        }}>
-          {items.length > 0 ? `⚡ WAITING ON YOU (${items.length})` : "WAITING ON YOU"}
-        </span>
+    <Panel label="Waiting On You" badge={items.length ? `${items.length}` : "0"} badgeClass="amber" cornerClass="amber-corners" style={{ height: "100%" }} refreshing={loading}>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+        <button className="btn-sm btn-cyan" onClick={load}>↻</button>
       </div>
-
-      {err && <span className="error-txt">{err}</span>}
-
-      {items.length === 0 && !loading && !err && (
-        <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#003344" }}>
-          nothing's waiting on you
-        </span>
+      {err && <div className="error-txt">{err}</div>}
+      {!loading && !err && items.length === 0 && (
+        <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>nothing waiting</div>
       )}
-
-      {items.map((item, i) => (
-        <div key={item.id ?? i} style={{
-          display: "flex", alignItems: "center", gap: 5,
-          background: "rgba(0,8,16,0.6)",
-          border: `1px solid ${typeColor(item.type)}33`,
-          padding: "2px 8px", flexShrink: 0,
-        }}>
-          <span style={{
-            fontFamily: "'Share Tech Mono',monospace", fontSize: 8,
-            color: typeColor(item.type), letterSpacing: "0.08em",
-          }}>{typeLabel(item.type)}</span>
-          {item.project && (
-            <span className="tag" style={{ color: "#7ab", background: "rgba(0,34,51,0.4)" }}>{item.project}</span>
-          )}
-          <span style={{
-            fontFamily: "'Rajdhani',sans-serif", fontWeight: 600, fontSize: 11,
-            color: "#e0f4ff", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-          }}>{item.title}</span>
-          <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", flexShrink: 0 }}>
-            {ago(item.created_at)}
-          </span>
-        </div>
-      ))}
-
-      <button className="btn-sm btn-cyan" style={{ marginLeft: "auto", fontSize: 8, padding: "2px 7px" }} onClick={load}>↻</button>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Vault panel — static key list, kjreveal:// links
-// ---------------------------------------------------------------------------
-function VaultPanel() {
-  return (
-    <Panel label="Vault · Key Names" badge="LOCAL" badgeClass="gold" cornerClass="gold-corners" style={{ height: "100%" }}>
-      <div style={{ marginBottom: 6, fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", lineHeight: 1.5 }}>
-        Reveal opens kjreveal:// on Jim's machine. No secrets transmitted.
-      </div>
-      {VAULT_KEYS.map(({ project, key }) => (
-        <div className="vault-row" key={`${project}/${key}`}>
-          <div>
-            <span className="tag gold">{project}</span>
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#7ab" }}>{key}</span>
+      {items.map((item, i) => {
+        const title = item.title ?? item.id ?? String(i);
+        const isApprove = item.action_type === "approve" || item.type === "approve";
+        const busy = acting[title];
+        const f = flash[title];
+        return (
+          <div className="row-item" key={title}>
+            <div style={{ fontWeight: 700, fontSize: 11, color: "#e0f4ff", marginBottom: 3, lineHeight: 1.3 }}>{title}</div>
+            {item.content && (
+              <div style={{ fontSize: 9, color: "#006677", fontFamily: "'Share Tech Mono',monospace", marginBottom: 4, whiteSpace: "pre-wrap", maxHeight: 28, overflow: "hidden" }}>
+                {item.content}
+              </div>
+            )}
+            {isApprove ? (
+              <div style={{ display: "flex", gap: 4 }}>
+                <button className="btn-sm btn-green" disabled={busy} onClick={() => respond(title, "approve", "")}>
+                  {busy ? "…" : "APPROVE"}
+                </button>
+                <button className="btn-sm" style={{ borderColor: "#FF2244", color: "#FF2244", background: "rgba(255,34,68,0.07)", fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 10, letterSpacing: "0.16em", textTransform: "uppercase", padding: "4px 10px", border: "1px solid", cursor: "pointer" }}
+                  disabled={busy} onClick={() => respond(title, "deny", "")}>
+                  {busy ? "…" : "DENY"}
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <textarea
+                  className="compose-input"
+                  placeholder="reply…"
+                  rows={2}
+                  value={replyText[title] ?? ""}
+                  onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
+                />
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button className="btn-sm btn-cyan" style={{ flex: 1 }}
+                    disabled={busy || !replyText[title]?.trim()}
+                    onClick={() => respond(title, "answer", replyText[title])}>
+                    {busy ? "…" : "SEND"}
+                  </button>
+                  <button className="btn-sm btn-green" disabled={busy} title="Approve"
+                    onClick={() => respond(title, "approve", replyText[title])}>✓</button>
+                  <button className="btn-sm" style={{ borderColor: "#FF2244", color: "#FF2244", background: "rgba(255,34,68,0.07)", fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 10, padding: "4px 8px", border: "1px solid", cursor: "pointer" }}
+                    disabled={busy} title="Deny"
+                    onClick={() => respond(title, "deny", "")}>✗</button>
+                </div>
+              </div>
+            )}
+            {f && (
+              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: f.ok ? "#00FF88" : "#FF2244", marginTop: 2 }}>
+                {f.ok ? "✓ " : "✗ "}{f.msg}
+              </div>
+            )}
           </div>
-          <a
-            href={`kjreveal://v/${project}/${key}`}
-            style={{ fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 9, color: "#00E5FF", letterSpacing: "0.14em", textDecoration: "none", padding: "2px 7px", border: "1px solid rgba(0,229,255,0.3)" }}
-          >
-            REVEAL
-          </a>
-        </div>
-      ))}
+        );
+      })}
     </Panel>
   );
 }
@@ -909,10 +1019,11 @@ export default function KJCockpit() {
           </div>
 
           {/* ROW 2 */}
-          <div style={{ display: "grid", gridTemplateColumns: "28fr 44fr 28fr", gap: 8, minHeight: 0 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "24fr 34fr 21fr 21fr", gap: 8, minHeight: 0 }}>
             <SendSCsPanel call={call} />
             <AskBrainPanel call={call} />
-            <VaultPanel />
+            <VaultPanel call={call} />
+            <WaitingPanel call={call} />
           </div>
         </div>
       )}
