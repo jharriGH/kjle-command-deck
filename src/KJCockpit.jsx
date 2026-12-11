@@ -7,7 +7,6 @@ const GW_BASE = "https://kj-ai-gateway.onrender.com";
 const GW_SESSION_KEY = "gw_key";   // sessionStorage key for gateway API key
 
 // Known vault key names (names only — values never stored client-side)
-// Reveal via local kjreveal:// handler on Jim's machine
 const VAULT_KEYS = [
   { project: "kj-ai-gateway", key: "ANTHROPIC_API_KEY" },
   { project: "kj-ai-gateway", key: "GATEWAY_KEYS" },
@@ -19,6 +18,52 @@ const VAULT_KEYS = [
   { project: "empire",        key: "GITHUB_PAT" },
   { project: "empire",        key: "RENDER_API_KEY" },
   { project: "empire",        key: "RAILWAY_TOKEN" },
+];
+
+// ---------------------------------------------------------------------------
+// Product quick-links — edit this array to add/remove tiles
+// ---------------------------------------------------------------------------
+const PRODUCT_LINKS = [
+  { label: "Brain Cockpit",      url: "https://kjle-command-deck.onrender.com" },
+  { label: "CampaignEnginez",    url: "https://campaignenginez.com" },
+  { label: "EmpireCalz",         url: "https://empirecalz.com" },
+  { label: "AI Comply Kit",      url: "https://aicomplykit.com" },
+  { label: "ComplianceMDs scan", url: "https://scan.compliancemds.com" },
+  { label: "WebsiteEnginez",     url: "https://websiteenginez.com" },
+  { label: "Render dashboard",   url: "https://dashboard.render.com" },
+  { label: "Railway (Brain)",    url: "https://railway.app" },
+  { label: "Supabase",           url: "https://supabase.com/dashboard" },
+  { label: "GitHub (jharriGH)", url: "https://github.com/jharriGH" },
+];
+
+// ---------------------------------------------------------------------------
+// Quick commands — each button creates a HANDOFF card via POST /brain/cards
+// ---------------------------------------------------------------------------
+const QUICK_COMMANDS = [
+  {
+    label: "Restart contact worker",
+    slug: "contactenginez",
+    subject: "restart contact worker",
+    body: "Operator requested: restart the ContactEnginez worker and confirm healthy.",
+  },
+  {
+    label: "Redeploy sender",
+    slug: "campaignenginez",
+    subject: "redeploy sender",
+    body: "Operator requested: redeploy kjle-sender and confirm live.",
+  },
+  {
+    label: "Run empire health check",
+    slug: "kje-mcp",
+    subject: "empire health check",
+    body: "Operator requested: full empire health check (services up, dispatcher, workers) and report.",
+  },
+  {
+    label: "Daily standup digest",
+    slug: "kje-mcp",
+    subject: "daily standup digest",
+    body: "Operator requested: compile today's standup digest (in-flight, failed, waiting-on-Jim) as a card.",
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -227,12 +272,23 @@ html, body { background: #010810; overflow: hidden; height: 100%; }
   letter-spacing: 0.16em; text-transform: uppercase; padding: 4px 10px;
   border: 1px solid; cursor: pointer; transition: background 0.15s;
 }
+.btn-sm:disabled { opacity: 0.4; cursor: default; }
 .btn-cyan  { border-color: #00E5FF; color: #00E5FF; background: rgba(0,229,255,0.07); }
 .btn-cyan:hover  { background: rgba(0,229,255,0.16); }
 .btn-gold  { border-color: #FFD700; color: #FFD700; background: rgba(255,215,0,0.07); }
 .btn-gold:hover  { background: rgba(255,215,0,0.16); }
 .btn-green { border-color: #00FF88; color: #00FF88; background: rgba(0,255,136,0.07); }
 .btn-green:hover { background: rgba(0,255,136,0.16); }
+.btn-amber { border-color: #FFAA00; color: #FFAA00; background: rgba(255,170,0,0.07); }
+.btn-amber:hover { background: rgba(255,170,0,0.16); }
+.btn-deny {
+  font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 10px;
+  letter-spacing: 0.16em; text-transform: uppercase; padding: 4px 8px;
+  border: 1px solid #FF2244; color: #FF2244; background: rgba(255,34,68,0.07);
+  cursor: pointer; transition: background 0.15s;
+}
+.btn-deny:hover { background: rgba(255,34,68,0.16); }
+.btn-deny:disabled { opacity: 0.4; cursor: default; }
 
 .vault-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -255,6 +311,164 @@ html, body { background: #010810; overflow: hidden; height: 100%; }
 .lane-row:last-child { border-bottom: none; }
 
 .error-txt { color: #FF2244; font-family: 'Share Tech Mono', monospace; font-size: 10px; }
+
+/* -------------------------------------------------------------------------
+   STATUS STRIP
+   ------------------------------------------------------------------------- */
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 34px;
+  flex-shrink: 0;
+  background: #000810;
+  border-bottom: 1px solid rgba(0,34,51,0.9);
+  position: relative;
+  z-index: 50;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.status-strip::-webkit-scrollbar { display: none; }
+.svc-pill {
+  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+}
+.svc-name {
+  font-family: 'Share Tech Mono', monospace; font-size: 8px;
+  letter-spacing: 0.1em; color: #004455;
+}
+.strip-sep {
+  width: 1px; height: 14px; background: #002233; flex-shrink: 0; margin: 0 2px;
+}
+.strip-stat {
+  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+}
+.strip-label {
+  font-family: 'Rajdhani', sans-serif; font-size: 8px; font-weight: 700;
+  letter-spacing: 0.14em; text-transform: uppercase; color: #003344;
+}
+.strip-val {
+  font-family: 'Share Tech Mono', monospace; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.strip-val.amber { color: #FFAA00; }
+.strip-val.red   { color: #FF2244; }
+.strip-val.green { color: #00FF88; }
+.strip-val.neutral { color: #004455; }
+
+/* -------------------------------------------------------------------------
+   MAIN DASHBOARD GRID  (responsive: 3col → 2col → 1col)
+   ------------------------------------------------------------------------- */
+.main-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #002233 transparent;
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr minmax(130px, auto);
+  grid-template-areas:
+    "waiting mail    lanes"
+    "waiting activity compose"
+    "vault   qlinks  qcmds";
+  gap: 8px;
+  padding: 8px;
+}
+@media (max-width: 1100px) {
+  .main-grid {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto;
+    grid-template-areas:
+      "waiting mail"
+      "waiting activity"
+      "lanes   compose"
+      "vault   qlinks"
+      "qcmds   qcmds";
+  }
+}
+@media (max-width: 640px) {
+  .main-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-template-areas:
+      "waiting"
+      "mail"
+      "activity"
+      "lanes"
+      "compose"
+      "vault"
+      "qlinks"
+      "qcmds";
+    overflow-y: auto;
+  }
+  html, body, .kjle-root { overflow: auto; }
+}
+
+/* -------------------------------------------------------------------------
+   CONDENSED WAITING ROWS — single line per item
+   ------------------------------------------------------------------------- */
+.waiting-row-compact {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(0,34,51,0.8);
+  min-height: 26px;
+  overflow: hidden;
+}
+.waiting-row-compact:last-child { border-bottom: none; }
+.waiting-title {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e0f4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.reply-inline {
+  width: 70px !important;
+  flex-shrink: 0 !important;
+  font-size: 9px !important;
+  padding: 2px 4px !important;
+  resize: none !important;
+  height: 22px !important;
+}
+
+/* -------------------------------------------------------------------------
+   QUICK LINKS GRID
+   ------------------------------------------------------------------------- */
+.quick-links-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 4px;
+}
+.quick-link-tile {
+  display: block;
+  background: rgba(0,229,255,0.04);
+  border: 1px solid rgba(0,229,255,0.1);
+  color: #00E5FF;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 5px 6px;
+  text-align: center;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-link-tile:hover {
+  background: rgba(0,229,255,0.14);
+  border-color: rgba(0,229,255,0.35);
+}
 `;
 
 // ---------------------------------------------------------------------------
@@ -285,9 +499,9 @@ function Dot({ color, pulse = false, size = 5 }) {
   );
 }
 
-function Panel({ label, badge, badgeClass = "", cornerClass = "", style = {}, children, refreshing }) {
+function Panel({ label, badge, badgeClass = "", cornerClass = "", className = "", style = {}, children, refreshing }) {
   return (
-    <div className={`panel ${cornerClass}`} style={style}>
+    <div className={`panel ${cornerClass} ${className}`} style={style}>
       <div className="panel-header">
         <span className="panel-label">{label}</span>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -360,6 +574,46 @@ function LoginOverlay({ onLogin, wrongKey }) {
 }
 
 // ---------------------------------------------------------------------------
+// Status strip — derives counts from lifted waiting + logs state
+// ---------------------------------------------------------------------------
+function StatusStrip({ gwOk, waitingCount, errorCount }) {
+  const services = [
+    { name: "GATEWAY",  up: gwOk === true,  down: gwOk === false },
+    { name: "BRAIN",    up: null,            down: null },
+    { name: "DISPATCH", up: null,            down: null },
+    { name: "SENDER",   up: null,            down: null },
+  ];
+
+  const dotColor = (s) => {
+    if (s.up === true)   return "#00FF88";
+    if (s.down === true) return "#FF2244";
+    return "#FFAA00";
+  };
+
+  return (
+    <div className="status-strip">
+      {services.map((s, i) => (
+        <div key={s.name} className="svc-pill">
+          <Dot color={dotColor(s)} size={5} pulse={s.up === true} />
+          <span className="svc-name">{s.name}</span>
+          {i < services.length - 1 && <span style={{ width: 1, height: 10, background: "#001a2a", display: "inline-block", marginLeft: 6 }} />}
+        </div>
+      ))}
+      <div className="strip-sep" />
+      <div className="strip-stat">
+        <span className="strip-label">WAITING</span>
+        <span className={`strip-val ${waitingCount > 0 ? "amber" : "neutral"}`}>{waitingCount}</span>
+      </div>
+      <div className="strip-sep" />
+      <div className="strip-stat">
+        <span className="strip-label">ERRORS</span>
+        <span className={`strip-val ${errorCount > 0 ? "red" : "neutral"}`}>{errorCount}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Mail panel — /brain/cards
 // ---------------------------------------------------------------------------
 function MailPanel({ call }) {
@@ -371,7 +625,7 @@ function MailPanel({ call }) {
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
     const path = `/brain/cards?limit=30${proj ? `&project=${encodeURIComponent(proj)}` : ""}`;
-    const { status, data } = await call("GET", path).catch(e => ({ status: 0, data: null }));
+    const { status, data } = await call("GET", path).catch(() => ({ status: 0, data: null }));
     setLoading(false);
     if (status === 200) setCards(Array.isArray(data) ? data : (data?.cards ?? []));
     else setErr(`HTTP ${status}`);
@@ -384,7 +638,7 @@ function MailPanel({ call }) {
   }, [load]);
 
   return (
-    <Panel label="Mail · Brain Cards" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ height: "100%" }} refreshing={loading}>
+    <Panel label="Mail · Brain Cards" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "mail" }} refreshing={loading}>
       <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
         <input
           className="compose-input"
@@ -419,30 +673,15 @@ function MailPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
-// Activity panel — /brain/logs
+// Activity panel — /brain/logs (receives lifted state)
 // ---------------------------------------------------------------------------
-function ActivityPanel({ call }) {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
-
-  const load = useCallback(async () => {
-    setLoading(true); setErr(null);
-    const { status, data } = await call("GET", "/brain/logs?limit=40").catch(() => ({ status: 0, data: null }));
-    setLoading(false);
-    if (status === 200) setLogs(Array.isArray(data) ? data : (data?.logs ?? []));
-    else setErr(`HTTP ${status}`);
-  }, [call]);
-
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
-
+function ActivityPanel({ logs, loading, onRefresh, err }) {
   const levelColor = (l) => ({ error: "#FF2244", warn: "#FFAA00", info: "#00E5FF" }[l] ?? "#004455");
 
   return (
-    <Panel label="Activity · Brain Logs" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ height: "100%" }} refreshing={loading}>
+    <Panel label="Activity · Brain Logs" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "activity" }} refreshing={loading}>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-cyan" onClick={load}>↻</button>
+        <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
       </div>
       {err && <div className="error-txt">{err}</div>}
       {logs.map((l, i) => (
@@ -500,7 +739,7 @@ function LanesPanel({ call }) {
   };
 
   return (
-    <Panel label="Lanes · Projects" badge={projects.length ? `${projects.length}` : "–"} badgeClass="gold" cornerClass="gold-corners" style={{ height: "100%" }} refreshing={loading}>
+    <Panel label="Empire · Lanes" badge={projects.length ? `${projects.length}` : "–"} badgeClass="gold" cornerClass="gold-corners" style={{ gridArea: "lanes" }} refreshing={loading}>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
         <button className="btn-sm btn-cyan" onClick={load}>↻</button>
       </div>
@@ -517,7 +756,7 @@ function LanesPanel({ call }) {
             </span>
           )}
           {p.next_action && (
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#FFAA00", maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#FFAA00", maxWidth: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {p.next_action}
             </span>
           )}
@@ -560,7 +799,7 @@ function SendSCsPanel({ call }) {
   };
 
   return (
-    <Panel label="Send to SCs" badge="COMPOSE" cornerClass="green-corners" style={{ height: "100%" }}>
+    <Panel label="Send to SCs" badge="COMPOSE" cornerClass="green-corners" style={{ gridArea: "compose" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 5, height: "100%" }}>
         <input
           className="compose-input"
@@ -594,90 +833,6 @@ function SendSCsPanel({ call }) {
           <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: flash.ok ? "#00FF88" : "#FF2244", letterSpacing: "0.08em" }}>
             {flash.ok ? "✓ " : "✗ "}{flash.msg}
           </div>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Ask-the-Brain AI panel — POST /v1/messages
-// ---------------------------------------------------------------------------
-function AskBrainPanel({ call }) {
-  const [input, setInput] = useState("");
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
-  const bodyRef = useRef(null);
-
-  const ask = async (e) => {
-    e.preventDefault();
-    if (!input.trim() || loading) return;
-    const userMsg = input.trim();
-    setInput("");
-    const newHistory = [...history, { role: "user", content: userMsg }];
-    setHistory(newHistory);
-    setLoading(true); setErr(null);
-
-    const { status, data } = await call("POST", "/v1/messages", {
-      model: "claude-haiku-5-5",
-      max_tokens: 1024,
-      system: "You are the KJ Empire Brain assistant. Be concise and direct. Help Jim (jharriGH) manage empire operations.",
-      messages: newHistory,
-    }).catch(() => ({ status: 0, data: null }));
-
-    setLoading(false);
-    if (status === 200 && data?.content) {
-      const text = data.content.map(b => b.text ?? "").join("");
-      setHistory(h => [...h, { role: "assistant", content: text }]);
-    } else {
-      setErr(`HTTP ${status}`);
-    }
-  };
-
-  useEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-  }, [history, loading]);
-
-  return (
-    <Panel label="Ask the Brain · AI" badge="HAIKU-5" badgeClass="green" cornerClass="green-corners" style={{ height: "100%" }}>
-      <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 5 }}>
-        <div ref={bodyRef} style={{ flex: 1, overflowY: "auto", minHeight: 0, scrollbarWidth: "thin" }}>
-          {history.length === 0 && !loading && (
-            <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>ask the empire brain…</div>
-          )}
-          {history.map((m, i) => (
-            <div className="ai-bubble" key={i}>
-              <div className={`ai-label ${m.role === "user" ? "" : ""}`} style={{ color: m.role === "user" ? "#004455" : "#003344" }}>
-                {m.role === "user" ? "YOU" : "BRAIN"}
-              </div>
-              <div className={`ai-bubble ${m.role}`} style={{ paddingTop: 0 }}>{m.content}</div>
-            </div>
-          ))}
-          {loading && (
-            <div className="ai-bubble">
-              <div className="ai-label" style={{ color: "#003344" }}>BRAIN</div>
-              <span className="spinner" />
-            </div>
-          )}
-          {err && <div className="error-txt">{err}</div>}
-        </div>
-        <form onSubmit={ask} style={{ display: "flex", gap: 5, flexShrink: 0 }}>
-          <input
-            className="compose-input"
-            placeholder="message…"
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            style={{ flex: 1 }}
-          />
-          <button type="submit" className="btn-sm btn-green" disabled={loading || !input.trim()}>
-            SEND
-          </button>
-        </form>
-        {history.length > 0 && (
-          <button className="btn-sm btn-cyan" style={{ alignSelf: "flex-end", fontSize: 8 }} onClick={() => { setHistory([]); setErr(null); }}>
-            CLEAR
-          </button>
         )}
       </div>
     </Panel>
@@ -731,7 +886,7 @@ function VaultPanel({ call }) {
   };
 
   return (
-    <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners" style={{ height: "100%" }}>
+    <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners" style={{ gridArea: "vault" }}>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
         <button className="btn-sm btn-gold" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
           {showAdd ? "CANCEL" : "+ ADD"}
@@ -791,30 +946,12 @@ function VaultPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
-// Waiting On You panel — /brain/waiting with answer/approve/deny actions
+// Waiting On You — receives lifted state; condensed single-line rows
 // ---------------------------------------------------------------------------
-function WaitingPanel({ call }) {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
+function WaitingPanel({ call, items, loading, onRefresh, err }) {
   const [replyText, setReplyText] = useState({});
   const [acting, setActing] = useState({});
   const [flash, setFlash] = useState({});
-
-  const load = useCallback(async () => {
-    setLoading(true); setErr(null);
-    const { status, data } = await call("GET", "/brain/waiting").catch(() => ({ status: 0, data: null }));
-    setLoading(false);
-    if (status === 200) {
-      const arr = Array.isArray(data) ? data : (data?.items ?? data?.cards ?? []);
-      setItems(arr);
-    } else {
-      setErr(`HTTP ${status}`);
-    }
-  }, [call]);
-
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
 
   const respond = async (title, action, text) => {
     setActing(a => ({ ...a, [title]: true }));
@@ -826,16 +963,23 @@ function WaitingPanel({ call }) {
     if (status === 200) {
       setFlash(f => ({ ...f, [title]: { ok: true, msg: `${action} sent` } }));
       setReplyText(r => ({ ...r, [title]: "" }));
-      await load();
+      onRefresh();
     } else {
       setFlash(f => ({ ...f, [title]: { ok: false, msg: `HTTP ${status}` } }));
     }
   };
 
   return (
-    <Panel label="Waiting On You" badge={items.length ? `${items.length}` : "0"} badgeClass="amber" cornerClass="amber-corners" style={{ height: "100%" }} refreshing={loading}>
+    <Panel
+      label="Waiting On You"
+      badge={items.length ? `${items.length}` : "0"}
+      badgeClass="amber"
+      cornerClass="amber-corners"
+      style={{ gridArea: "waiting" }}
+      refreshing={loading}
+    >
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-cyan" onClick={load}>↻</button>
+        <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
       </div>
       {err && <div className="error-txt">{err}</div>}
       {!loading && !err && items.length === 0 && (
@@ -847,48 +991,42 @@ function WaitingPanel({ call }) {
         const busy = acting[title];
         const f = flash[title];
         return (
-          <div className="row-item" key={title}>
-            <div style={{ fontWeight: 700, fontSize: 11, color: "#e0f4ff", marginBottom: 3, lineHeight: 1.3 }}>{title}</div>
-            {item.content && (
-              <div style={{ fontSize: 9, color: "#006677", fontFamily: "'Share Tech Mono',monospace", marginBottom: 4, whiteSpace: "pre-wrap", maxHeight: 28, overflow: "hidden" }}>
-                {item.content}
-              </div>
-            )}
-            {isApprove ? (
-              <div style={{ display: "flex", gap: 4 }}>
-                <button className="btn-sm btn-green" disabled={busy} onClick={() => respond(title, "approve", "")}>
-                  {busy ? "…" : "APPROVE"}
-                </button>
-                <button className="btn-sm" style={{ borderColor: "#FF2244", color: "#FF2244", background: "rgba(255,34,68,0.07)", fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 10, letterSpacing: "0.16em", textTransform: "uppercase", padding: "4px 10px", border: "1px solid", cursor: "pointer" }}
-                  disabled={busy} onClick={() => respond(title, "deny", "")}>
-                  {busy ? "…" : "DENY"}
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <textarea
-                  className="compose-input"
-                  placeholder="reply…"
-                  rows={2}
-                  value={replyText[title] ?? ""}
-                  onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
-                />
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button className="btn-sm btn-cyan" style={{ flex: 1 }}
+          <div key={title} style={{ marginBottom: 1 }}>
+            <div className="waiting-row-compact">
+              <span className="waiting-title" title={title}>{title}</span>
+              {isApprove ? (
+                <>
+                  <button className="btn-sm btn-green" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                    onClick={() => respond(title, "approve", "")}>
+                    {busy ? "…" : "✓"}
+                  </button>
+                  <button className="btn-deny" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                    onClick={() => respond(title, "deny", "")}>
+                    {busy ? "…" : "✗"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <input
+                    className="compose-input reply-inline"
+                    placeholder="reply…"
+                    value={replyText[title] ?? ""}
+                    onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
+                  />
+                  <button className="btn-sm btn-cyan" style={{ padding: "2px 6px", fontSize: 9 }}
                     disabled={busy || !replyText[title]?.trim()}
                     onClick={() => respond(title, "answer", replyText[title])}>
-                    {busy ? "…" : "SEND"}
+                    SEND
                   </button>
-                  <button className="btn-sm btn-green" disabled={busy} title="Approve"
+                  <button className="btn-sm btn-green" style={{ padding: "2px 6px", fontSize: 9 }} disabled={busy}
                     onClick={() => respond(title, "approve", replyText[title])}>✓</button>
-                  <button className="btn-sm" style={{ borderColor: "#FF2244", color: "#FF2244", background: "rgba(255,34,68,0.07)", fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 10, padding: "4px 8px", border: "1px solid", cursor: "pointer" }}
-                    disabled={busy} title="Deny"
+                  <button className="btn-deny" style={{ padding: "2px 6px", fontSize: 9 }} disabled={busy}
                     onClick={() => respond(title, "deny", "")}>✗</button>
-                </div>
-              </div>
-            )}
+                </>
+              )}
+            </div>
             {f && (
-              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: f.ok ? "#00FF88" : "#FF2244", marginTop: 2 }}>
+              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: f.ok ? "#00FF88" : "#FF2244", paddingLeft: 2 }}>
                 {f.ok ? "✓ " : "✗ "}{f.msg}
               </div>
             )}
@@ -900,15 +1038,91 @@ function WaitingPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// Product quick-links panel
+// ---------------------------------------------------------------------------
+function QuickLinksPanel() {
+  return (
+    <Panel label="Product Quick-Links" badge="LINKS" badgeClass="green" cornerClass="green-corners" style={{ gridArea: "qlinks" }}>
+      <div className="quick-links-grid">
+        {PRODUCT_LINKS.map(({ label, url }) => (
+          <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="quick-link-tile">
+            {label}
+          </a>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Quick commands panel — creates HANDOFF cards via POST /brain/cards
+// ---------------------------------------------------------------------------
+function QuickCommandsPanel({ call }) {
+  const [flash, setFlash] = useState({});
+  const [sending, setSending] = useState({});
+
+  const send = async (cmd) => {
+    const { slug, subject, body, label } = cmd;
+    if (!window.confirm(`Send this command to ${slug}?\n\n"${subject}"`)) return;
+    setSending(s => ({ ...s, [label]: true }));
+    setFlash(f => ({ ...f, [label]: null }));
+    const title = `HANDOFF -> ${slug}: ${subject}`;
+    const { status } = await call("POST", "/brain/cards", {
+      title,
+      project: slug,
+      content: body,
+    }).catch(() => ({ status: 0 }));
+    setSending(s => ({ ...s, [label]: false }));
+    const ok = status === 200 || status === 201;
+    setFlash(f => ({ ...f, [label]: { ok, msg: ok ? `Sent to ${slug}` : `HTTP ${status}` } }));
+    if (ok) setTimeout(() => setFlash(f => ({ ...f, [label]: null })), 3000);
+  };
+
+  return (
+    <Panel label="Quick Commands" badge="CMDS" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "qcmds" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+        {QUICK_COMMANDS.map((cmd) => (
+          <div key={cmd.label}>
+            <button
+              className="btn-sm btn-amber"
+              style={{ width: "100%", textAlign: "left", letterSpacing: "0.1em", fontSize: 9 }}
+              disabled={sending[cmd.label]}
+              onClick={() => send(cmd)}
+            >
+              {sending[cmd.label] ? "…" : cmd.label}
+            </button>
+            {flash[cmd.label] && (
+              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: flash[cmd.label].ok ? "#00FF88" : "#FF2244", marginTop: 2, paddingLeft: 2 }}>
+                {flash[cmd.label].ok ? "✓ " : "✗ "}{flash[cmd.label].msg}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Root cockpit
 // ---------------------------------------------------------------------------
 export default function KJCockpit() {
   const styleInjected = useRef(false);
   const clock = useClock();
 
-  const [gwKey, setGwKey]     = useState(() => sessionStorage.getItem(GW_SESSION_KEY) ?? "");
+  const [gwKey, setGwKey]       = useState(() => sessionStorage.getItem(GW_SESSION_KEY) ?? "");
   const [wrongKey, setWrongKey] = useState(false);
-  const [gwOk, setGwOk]       = useState(null); // null=unchecked, true, false
+  const [gwOk, setGwOk]         = useState(null); // null=unchecked, true, false
+
+  // Lifted waiting state — shared between WaitingPanel and StatusStrip
+  const [waitingItems, setWaitingItems]   = useState([]);
+  const [waitingLoading, setWaitingLoading] = useState(false);
+  const [waitingErr, setWaitingErr]       = useState(null);
+
+  // Lifted logs state — shared between ActivityPanel and StatusStrip
+  const [logs, setLogs]         = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsErr, setLogsErr]   = useState(null);
 
   // Inject CSS once
   useEffect(() => {
@@ -940,6 +1154,51 @@ export default function KJCockpit() {
       .catch(() => setGwOk(false));
   }, [gwKey]);
 
+  // Load waiting items
+  const loadWaiting = useCallback(async () => {
+    if (!gwKey) return;
+    setWaitingLoading(true); setWaitingErr(null);
+    const { status, data } = await call("GET", "/brain/waiting").catch(() => ({ status: 0, data: null }));
+    setWaitingLoading(false);
+    if (status === 200) {
+      const arr = Array.isArray(data) ? data : (data?.items ?? data?.cards ?? []);
+      setWaitingItems(arr);
+    } else {
+      setWaitingErr(`HTTP ${status}`);
+    }
+  }, [call, gwKey]);
+
+  // Load logs
+  const loadLogs = useCallback(async () => {
+    if (!gwKey) return;
+    setLogsLoading(true); setLogsErr(null);
+    const { status, data } = await call("GET", "/brain/logs?limit=40").catch(() => ({ status: 0, data: null }));
+    setLogsLoading(false);
+    if (status === 200) setLogs(Array.isArray(data) ? data : (data?.logs ?? []));
+    else setLogsErr(`HTTP ${status}`);
+  }, [call, gwKey]);
+
+  // Initial load on key set
+  useEffect(() => {
+    if (!gwKey) return;
+    loadWaiting();
+    loadLogs();
+  }, [gwKey, loadWaiting, loadLogs]);
+
+  // Poll waiting 30s
+  useEffect(() => {
+    if (!gwKey) return;
+    const id = setInterval(loadWaiting, 30000);
+    return () => clearInterval(id);
+  }, [gwKey, loadWaiting]);
+
+  // Poll logs 30s
+  useEffect(() => {
+    if (!gwKey) return;
+    const id = setInterval(loadLogs, 30000);
+    return () => clearInterval(id);
+  }, [gwKey, loadLogs]);
+
   const handleLogin = (key) => {
     sessionStorage.setItem(GW_SESSION_KEY, key);
     setGwKey(key);
@@ -953,6 +1212,7 @@ export default function KJCockpit() {
   };
 
   const gwStatusColor = gwOk === true ? "#00FF88" : gwOk === false ? "#FF2244" : "#FFAA00";
+  const errorCount = logs.filter(l => l.level === "error").length;
 
   return (
     <div className="kjle-root">
@@ -1000,31 +1260,37 @@ export default function KJCockpit() {
         <div className="gold-rule" />
       </div>
 
-      {/* WAITING ON YOU — top of cockpit, visible when logged in */}
-      {gwKey && <WaitingPanel call={call} />}
-
-      {/* MAIN GRID — only shown when logged in */}
+      {/* STATUS STRIP — full width, below header */}
       {gwKey && (
-        <div style={{
-          position: "relative", zIndex: 2, flex: 1, overflow: "hidden",
-          display: "grid",
-          gridTemplateRows: "1fr 1fr",
-          gap: 8, padding: 8,
-        }}>
-          {/* ROW 1 */}
-          <div style={{ display: "grid", gridTemplateColumns: "35fr 35fr 30fr", gap: 8, minHeight: 0 }}>
-            <MailPanel call={call} />
-            <ActivityPanel call={call} />
-            <LanesPanel call={call} />
-          </div>
+        <StatusStrip
+          gwOk={gwOk}
+          waitingCount={waitingItems.length}
+          errorCount={errorCount}
+        />
+      )}
 
-          {/* ROW 2 */}
-          <div style={{ display: "grid", gridTemplateColumns: "24fr 34fr 21fr 21fr", gap: 8, minHeight: 0 }}>
-            <SendSCsPanel call={call} />
-            <AskBrainPanel call={call} />
-            <VaultPanel call={call} />
-            <WaitingPanel call={call} />
-          </div>
+      {/* MAIN DASHBOARD GRID */}
+      {gwKey && (
+        <div className="main-grid">
+          <WaitingPanel
+            call={call}
+            items={waitingItems}
+            loading={waitingLoading}
+            onRefresh={loadWaiting}
+            err={waitingErr}
+          />
+          <MailPanel call={call} />
+          <LanesPanel call={call} />
+          <ActivityPanel
+            logs={logs}
+            loading={logsLoading}
+            onRefresh={loadLogs}
+            err={logsErr}
+          />
+          <SendSCsPanel call={call} />
+          <VaultPanel call={call} />
+          <QuickLinksPanel />
+          <QuickCommandsPanel call={call} />
         </div>
       )}
 
