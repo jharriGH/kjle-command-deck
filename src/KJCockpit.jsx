@@ -21,19 +21,74 @@ const VAULT_KEYS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Product quick-links — edit this array to add/remove tiles
+// EDIT HERE — product registry grouped link directory
 // ---------------------------------------------------------------------------
-const PRODUCT_LINKS = [
-  { label: "Brain Cockpit",      url: "https://kjle-command-deck.onrender.com" },
-  { label: "CampaignEnginez",    url: "https://campaignenginez.com" },
-  { label: "EmpireCalz",         url: "https://empirecalz.com" },
-  { label: "AI Comply Kit",      url: "https://aicomplykit.com" },
-  { label: "ComplianceMDs scan", url: "https://scan.compliancemds.com" },
-  { label: "WebsiteEnginez",     url: "https://websiteenginez.com" },
-  { label: "Render dashboard",   url: "https://dashboard.render.com" },
-  { label: "Railway (Brain)",    url: "https://railway.app" },
-  { label: "Supabase",           url: "https://supabase.com/dashboard" },
-  { label: "GitHub (jharriGH)", url: "https://github.com/jharriGH" },
+const PRODUCT_REGISTRY = {
+  "Marketing / Public Sites": [
+    ["CampaignEnginez","https://campaignenginez.com"],
+    ["ComplianceMDs","https://scan.compliancemds.com"],
+    ["AI Comply Kit","https://aicomplykit.com"],
+    ["TRAIGA Compliant (ACK)","https://traigacompliant.com"],
+    ["AI Recovery Kit (ACK magnet)","https://airecoverykit.com"],
+    ["EmpireCalz","https://empirecalz.com"],
+    ["WebsiteEnginez","https://websiteenginez.com"],
+    ["DropEnginez","https://dropenginez.com"],
+    ["ReviewBombz","https://reviewbombz.com"],
+    ["KJWidgetz","https://kjwidgetz.com"],
+    ["WattRover (SEO study A)","https://wattrover.com"],
+    ["JouleRover (SEO study B)","https://joulerover.com"],
+    ["WestCoastStylez (live store)","https://wcstylez.com"],
+    ["WestCoastStylez (rebuild)","https://westcoaststylez.com"],
+    ["InkHaus Studios","https://inkhausstudios.com"],
+    ["I Am Still Yours (IASY)","https://iamstillyours.com"],
+    ["Complete Family Benefits","https://completefamilybenefits.com"],
+    ["Caring For Your Children","https://caringforyourchildren.com"],
+  ],
+  "Apps / Client Portals": [
+    ["Brain Cockpit (this)","https://kjle-command-deck.onrender.com"],
+    ["ReviewBombz Client Hub","https://app.reviewbombz.com"],
+    ["ReviewBombz Checkout","https://checkout.reviewbombz.com"],
+    ["ComplianceMDs Portal","https://portal.compliancemds.com"],
+    ["EmpireCalz Booking","https://book.empirecalz.com"],
+    ["Telehealth Command Center","https://jharrigh.github.io/telehealth-command-center/"],
+  ],
+  "Admin Panels": [
+    ["ComplianceMDs Admin","https://admin.compliancemds.com"],
+    ["ReviewBombz Admin","https://admin.reviewbombz.com"],
+  ],
+  "Outreach / Cold-Email Domains": [
+    ["ComplianceMDs — try","https://trycompliancemds.com"],
+    ["ComplianceMDs — audit","https://compliancemdsaudit.com"],
+    ["ReviewBombz — get","https://getreviewbombz.com"],
+    ["ReviewBombz — try","https://tryreviewbombz.com"],
+    ["ReviewBombz — meet","https://meetreviewbombz.com"],
+    ["ReviewBombz — hq","https://reviewbombzhq.com"],
+    ["ReviewBombz — team","https://reviewbombzteam.com"],
+    ["AI Comply Kit — email","https://send.aicomplykit.com"],
+  ],
+  "Infra & Dashboards": [
+    ["Brain API","https://jim-brain-production.up.railway.app"],
+    ["Render","https://dashboard.render.com"],
+    ["Railway","https://railway.app"],
+    ["Supabase","https://supabase.com/dashboard"],
+    ["Cloudflare","https://dash.cloudflare.com"],
+    ["GitHub (jharriGH)","https://github.com/jharriGH"],
+  ],
+};
+
+// EDIT HERE — Live Render web services (https://<name>.onrender.com).
+// Some are API/backends, not marketing pages.
+const SERVICES = [
+  "linkedenginez-api","socialenginez-api","intentenginez-api","websiteenginez-scraper",
+  "rankenginez-gate-adapter","inboxenginez-api","kj-ai-gateway","contactenginez-api",
+  "outreachenginez-api","pcidsspack-api","pcidsspack-worker","aicomplykit-api",
+  "aicomplykit-worker","spintax-verdict-judge","spintax-verdict-gate",
+  "kj-royal-deal-finder-api","kjsupportz-api","chatenginez-api","empirepayz-api",
+  "empirepayz-api-staging","acquisition-engine","arsenal","reel-estate-kit",
+  "kjle-sender","kje-orchestrator","kje-mcp","iasy-api","kj-bridgedeck-api",
+  "kj-testenginez-api","kjwidgetz-api","kjle-api","demoboosterz-screenshot-server",
+  "demoenginez-screenshot-server","kj-mailsenderz","rankenginez-api",
+  "complianceenginez","n8n",
 ];
 
 // ---------------------------------------------------------------------------
@@ -66,6 +121,8 @@ const QUICK_COMMANDS = [
   },
 ];
 
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands"];
+
 // ---------------------------------------------------------------------------
 // Global CSS
 // ---------------------------------------------------------------------------
@@ -73,7 +130,7 @@ const GLOBAL_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { background: #010810; overflow: hidden; height: 100%; }
+html, body { background: #010810; height: 100%; }
 #root { height: 100%; }
 
 @keyframes pulse-dot {
@@ -296,14 +353,6 @@ html, body { background: #010810; overflow: hidden; height: 100%; }
 }
 .vault-row:last-child { border-bottom: none; }
 
-.ai-bubble { padding: 5px 0; font-size: 11px; line-height: 1.5; }
-.ai-bubble.user { color: #00E5FF; }
-.ai-bubble.asst { color: #e0f4ff; }
-.ai-label {
-  font-family: 'Share Tech Mono', monospace; font-size: 8px;
-  letter-spacing: 0.1em; margin-bottom: 2px;
-}
-
 .lane-row {
   display: flex; align-items: baseline; gap: 6px;
   padding: 4px 0; border-bottom: 1px solid rgba(0,34,51,0.6);
@@ -357,70 +406,87 @@ html, body { background: #010810; overflow: hidden; height: 100%; }
 .strip-val.neutral { color: #004455; }
 
 /* -------------------------------------------------------------------------
-   MAIN DASHBOARD GRID  (responsive: 3col → 2col → 1col)
+   TAB BAR
    ------------------------------------------------------------------------- */
-.main-grid {
+.tabbar {
+  display: flex;
+  background: #000810;
+  border-bottom: 1px solid rgba(0,34,51,0.9);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 8px;
+  position: relative;
+  z-index: 50;
+  gap: 0;
+}
+.tabbar::-webkit-scrollbar { display: none; }
+.tab-btn {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #004455;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 13px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s;
+}
+.tab-btn:hover { color: #00BFFF; }
+.tab-btn.active { color: #FFD700; border-bottom-color: #FFD700; }
+
+/* -------------------------------------------------------------------------
+   TAB CONTENT AREA
+   ------------------------------------------------------------------------- */
+.tab-content {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: #002233 transparent;
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr minmax(130px, auto);
-  grid-template-areas:
-    "waiting mail    lanes"
-    "waiting activity compose"
-    "vault   qlinks  qcmds";
-  gap: 8px;
-  padding: 8px;
-}
-@media (max-width: 1100px) {
-  .main-grid {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto;
-    grid-template-areas:
-      "waiting mail"
-      "waiting activity"
-      "lanes   compose"
-      "vault   qlinks"
-      "qcmds   qcmds";
-  }
-}
-@media (max-width: 640px) {
-  .main-grid {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    grid-template-areas:
-      "waiting"
-      "mail"
-      "activity"
-      "lanes"
-      "compose"
-      "vault"
-      "qlinks"
-      "qcmds";
-    overflow-y: auto;
-  }
-  html, body, .kjle-root { overflow: auto; }
 }
 
 /* -------------------------------------------------------------------------
-   CONDENSED WAITING ROWS — single line per item
+   DASHBOARD VIEW
    ------------------------------------------------------------------------- */
-.waiting-row-compact {
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px;
+}
+@media (max-width: 640px) {
+  .dash-grid { grid-template-columns: 1fr; }
+}
+.dash-section-label {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #004455;
+  margin-bottom: 5px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #001a2a;
+}
+.dash-compact-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 0;
-  border-bottom: 1px solid rgba(0,34,51,0.8);
-  min-height: 26px;
-  overflow: hidden;
+  gap: 5px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(0,34,51,0.7);
+  min-height: 28px;
 }
-.waiting-row-compact:last-child { border-bottom: none; }
-.waiting-title {
+.dash-compact-row:last-child { border-bottom: none; }
+.dash-compact-title {
   flex: 1;
   font-size: 11px;
   font-weight: 700;
@@ -430,44 +496,214 @@ html, body { background: #010810; overflow: hidden; height: 100%; }
   text-overflow: ellipsis;
   min-width: 0;
 }
-.reply-inline {
-  width: 70px !important;
-  flex-shrink: 0 !important;
-  font-size: 9px !important;
-  padding: 2px 4px !important;
-  resize: none !important;
-  height: 22px !important;
+.dash-log-row {
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(0,34,51,0.7);
+}
+.dash-log-row:last-child { border-bottom: none; }
+.muted-txt {
+  color: #003344; font-size: 10px;
+  font-family: 'Share Tech Mono', monospace;
+  padding: 4px 0;
 }
 
 /* -------------------------------------------------------------------------
-   QUICK LINKS GRID
+   APPROVAL CARDS
    ------------------------------------------------------------------------- */
-.quick-links-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 4px;
+.apv-wrap {
+  padding: 10px;
 }
-.quick-link-tile {
+.apv-card {
+  background: #000D1A;
+  border: 1px solid #002233;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  transition: border-color 0.2s;
+  position: relative;
+  animation: fade-up 0.4s ease both;
+}
+.apv-card::before {
+  content: ''; position: absolute; top: -1px; left: -1px;
+  width: 5px; height: 5px;
+  border-top: 1px solid #FFAA00; border-left: 1px solid #FFAA00;
+}
+.apv-card::after {
+  content: ''; position: absolute; bottom: -1px; right: -1px;
+  width: 5px; height: 5px;
+  border-bottom: 1px solid #FFAA00; border-right: 1px solid #FFAA00;
+}
+.apv-card:hover { border-color: rgba(255,170,0,0.3); }
+.apv-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.apv-title {
+  flex: 1;
+  min-width: 0;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: #e0f4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.apv-expand-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #003344;
+  font-size: 13px;
+  padding: 0 2px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: color 0.15s;
+  margin-top: 1px;
+}
+.apv-expand-btn:hover { color: #00E5FF; }
+.apv-summary {
+  font-size: 11px;
+  font-family: 'Share Tech Mono', monospace;
+  color: #006677;
+  margin-top: 6px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.apv-summary.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.apv-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+.apv-age {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: #003344;
+}
+.apv-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.apv-reply-input {
+  flex: 1;
+  min-width: 100px;
+  background: #010810;
+  border: 1px solid #002233;
+  color: #e0f4ff;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  padding: 4px 7px;
+  outline: none;
+}
+.apv-reply-input:focus { border-color: rgba(0,229,255,0.4); }
+.apv-flash {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  margin-top: 5px;
+  letter-spacing: 0.06em;
+}
+.apv-empty {
+  padding: 24px 10px;
+  text-align: center;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #003344;
+  letter-spacing: 0.08em;
+}
+
+/* -------------------------------------------------------------------------
+   PRODUCTS TAB
+   ------------------------------------------------------------------------- */
+.prod-wrap {
+  padding: 10px 12px;
+}
+.prod-search {
+  width: 100%;
+  background: #010810;
+  border: 1px solid #002233;
+  color: #e0f4ff;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  padding: 7px 11px;
+  outline: none;
+  margin-bottom: 4px;
+}
+.prod-search:focus { border-color: rgba(0,229,255,0.4); }
+.prod-search::placeholder { color: #003344; }
+.prod-group-header {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #004455;
+  text-transform: uppercase;
+  margin: 16px 0 6px;
+  border-bottom: 1px solid #001a2a;
+  padding-bottom: 3px;
+}
+.prod-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 5px;
+}
+@media (max-width: 480px) {
+  .prod-tiles { grid-template-columns: 1fr 1fr; }
+}
+.prod-tile {
   display: block;
   background: rgba(0,229,255,0.04);
   border: 1px solid rgba(0,229,255,0.1);
   color: #00E5FF;
   font-family: 'Rajdhani', sans-serif;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
-  padding: 5px 6px;
+  padding: 8px 9px;
   text-align: center;
   transition: background 0.15s, border-color 0.15s;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.quick-link-tile:hover {
-  background: rgba(0,229,255,0.14);
-  border-color: rgba(0,229,255,0.35);
+.prod-tile:hover {
+  background: rgba(0,229,255,0.15);
+  border-color: rgba(0,229,255,0.4);
+}
+.prod-tile.svc {
+  background: rgba(255,170,0,0.04);
+  border-color: rgba(255,170,0,0.1);
+  color: #FFAA00;
+}
+.prod-tile.svc:hover {
+  background: rgba(255,170,0,0.15);
+  border-color: rgba(255,170,0,0.4);
+}
+
+/* -------------------------------------------------------------------------
+   FULL-TAB PANELS (Mail, Activity, Vault, Commands)
+   ------------------------------------------------------------------------- */
+.full-tab-panel {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
 }
 `;
 
@@ -515,8 +751,9 @@ function Panel({ label, badge, badgeClass = "", cornerClass = "", className = ""
 }
 
 function ago(ts) {
-  if (!ts) return "";
+  if (!ts) return "—";
   const d = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (d < 5) return "just now";
   if (d < 60) return `${Math.floor(d)}s ago`;
   if (d < 3600) return `${Math.floor(d / 60)}m ago`;
   if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
@@ -574,7 +811,7 @@ function LoginOverlay({ onLogin, wrongKey }) {
 }
 
 // ---------------------------------------------------------------------------
-// Status strip — derives counts from lifted waiting + logs state
+// Status strip — service health + counts
 // ---------------------------------------------------------------------------
 function StatusStrip({ gwOk, waitingCount, errorCount }) {
   const services = [
@@ -583,13 +820,11 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
     { name: "DISPATCH", up: null,            down: null },
     { name: "SENDER",   up: null,            down: null },
   ];
-
   const dotColor = (s) => {
     if (s.up === true)   return "#00FF88";
     if (s.down === true) return "#FF2244";
     return "#FFAA00";
   };
-
   return (
     <div className="status-strip">
       {services.map((s, i) => (
@@ -601,6 +836,11 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
       ))}
       <div className="strip-sep" />
       <div className="strip-stat">
+        <span className="strip-label">COST TODAY</span>
+        <span className="strip-val neutral">—</span>
+      </div>
+      <div className="strip-sep" />
+      <div className="strip-stat">
         <span className="strip-label">WAITING</span>
         <span className={`strip-val ${waitingCount > 0 ? "amber" : "neutral"}`}>{waitingCount}</span>
       </div>
@@ -609,6 +849,231 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
         <span className="strip-label">ERRORS</span>
         <span className={`strip-val ${errorCount > 0 ? "red" : "neutral"}`}>{errorCount}</span>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard view — status strip + top 3 waiting + last 5 activity
+// ---------------------------------------------------------------------------
+function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call }) {
+  const [acting, setActing] = useState({});
+  const [flash, setFlash] = useState({});
+  const errorCount = logs.filter(l => l.level === "error").length;
+  const topWaiting = waitingItems.slice(0, 3);
+  const recentLogs = logs.slice(0, 5);
+
+  const respond = async (title, action) => {
+    setActing(a => ({ ...a, [title]: true }));
+    const { status } = await call("POST", "/brain/respond", { title, action }).catch(() => ({ status: 0 }));
+    setActing(a => ({ ...a, [title]: false }));
+    setFlash(f => ({ ...f, [title]: { ok: status === 200, msg: status === 200 ? `${action} sent` : `HTTP ${status}` } }));
+    if (status === 200) onRefreshWaiting();
+  };
+
+  const levelColor = (l) => ({ error: "#FF2244", warn: "#FFAA00", info: "#00E5FF" }[l] ?? "#004455");
+
+  return (
+    <div>
+      <StatusStrip gwOk={gwOk} waitingCount={waitingItems.length} errorCount={errorCount} />
+      <div className="dash-grid">
+        {/* Top 3 Waiting */}
+        <div>
+          <div className="dash-section-label">
+            Waiting On You {waitingLoading && <span className="spinner" />}
+          </div>
+          {waitingErr && <div className="error-txt">{waitingErr}</div>}
+          {topWaiting.length === 0 && !waitingLoading && !waitingErr && (
+            <div className="muted-txt">nothing waiting</div>
+          )}
+          {topWaiting.map((item) => {
+            const title = item.title ?? item.id ?? "";
+            const isApprove = item.type === "approve";
+            const busy = acting[title];
+            const f = flash[title];
+            return (
+              <div key={title}>
+                <div className="dash-compact-row">
+                  <span className="dash-compact-title" title={title}>{title}</span>
+                  {isApprove ? (
+                    <>
+                      <button className="btn-sm btn-green" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                        onClick={() => respond(title, "approve")}>
+                        {busy ? "…" : "✓"}
+                      </button>
+                      <button className="btn-deny" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                        onClick={() => respond(title, "deny")}>
+                        {busy ? "…" : "✗"}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="btn-sm btn-cyan" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                      onClick={() => respond(title, "approve")}>
+                      {busy ? "…" : "→"}
+                    </button>
+                  )}
+                </div>
+                {f && (
+                  <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: f.ok ? "#00FF88" : "#FF2244", paddingLeft: 2 }}>
+                    {f.ok ? "✓ " : "✗ "}{f.msg}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Last 5 Activity */}
+        <div>
+          <div className="dash-section-label">
+            Recent Activity {logsLoading && <span className="spinner" />}
+          </div>
+          {recentLogs.length === 0 && !logsLoading && (
+            <div className="muted-txt">no activity</div>
+          )}
+          {recentLogs.map((l, i) => (
+            <div className="dash-log-row" key={l.id ?? i}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+                {l.level && (
+                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: levelColor(l.level), letterSpacing: "0.08em" }}>
+                    [{l.level.toUpperCase()}]
+                  </span>
+                )}
+                {l.project && <span className="tag">{l.project}</span>}
+                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", marginLeft: "auto" }}>
+                  {ago(l.timestamp ?? l.created_at)}
+                </span>
+              </div>
+              <div style={{ fontSize: 10, color: "#7ab", fontFamily: "'Share Tech Mono',monospace", lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {l.content ?? l.summary ?? ""}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Approvals view — rich expandable cards
+// ---------------------------------------------------------------------------
+function ApprovalsView({ items, loading, onRefresh, err, call }) {
+  const [expanded, setExpanded] = useState({});
+  const [replyText, setReplyText] = useState({});
+  const [acting, setActing] = useState({});
+  const [flash, setFlash] = useState({});
+
+  const toggleExpand = (id) => setExpanded(e => ({ ...e, [id]: !e[id] }));
+
+  const respond = async (title, action, text) => {
+    setActing(a => ({ ...a, [title]: true }));
+    setFlash(f => ({ ...f, [title]: null }));
+    const body = { title, action };
+    if (text?.trim()) body.text = text.trim();
+    const { status } = await call("POST", "/brain/respond", body).catch(() => ({ status: 0 }));
+    setActing(a => ({ ...a, [title]: false }));
+    if (status === 200) {
+      setFlash(f => ({ ...f, [title]: { ok: true, msg: `${action} sent` } }));
+      setReplyText(r => ({ ...r, [title]: "" }));
+      onRefresh();
+    } else {
+      setFlash(f => ({ ...f, [title]: { ok: false, msg: `HTTP ${status}` } }));
+    }
+  };
+
+  return (
+    <div className="apv-wrap">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#004455", letterSpacing: "0.1em" }}>
+          {items.length} ITEM{items.length !== 1 ? "S" : ""} WAITING
+        </div>
+        <button className="btn-sm btn-cyan" onClick={onRefresh} disabled={loading}>
+          {loading ? <span className="spinner" /> : "↻ REFRESH"}
+        </button>
+      </div>
+      {err && <div className="error-txt" style={{ marginBottom: 8 }}>{err}</div>}
+      {!loading && !err && items.length === 0 && (
+        <div className="apv-empty">— INBOX ZERO —</div>
+      )}
+      {items.map((item, i) => {
+        const id = item.id ?? item.title ?? String(i);
+        const title = item.title ?? id;
+        const isApprove = item.type === "approve";
+        const isExpanded = !!expanded[id];
+        const busy = acting[title];
+        const f = flash[title];
+        const ageStr = ago(item.created_at);
+
+        return (
+          <div className="apv-card" key={id}>
+            <div className="apv-title-row">
+              <span className="apv-title" title={title}>{title}</span>
+              {item.summary && (
+                <button className="apv-expand-btn" onClick={() => toggleExpand(id)} title={isExpanded ? "collapse" : "expand"}>
+                  {isExpanded ? "▲" : "▼"}
+                </button>
+              )}
+            </div>
+
+            {item.summary && (
+              <div className={`apv-summary${isExpanded ? " expanded" : ""}`}>
+                {item.summary}
+              </div>
+            )}
+
+            <div className="apv-meta">
+              {item.project && <span className="tag amber">{item.project}</span>}
+              <span className="apv-age">{ageStr}</span>
+              <span className="tag" style={{ background: "rgba(0,34,51,0.4)", color: "#005566" }}>
+                {item.type ?? "pending"}
+              </span>
+            </div>
+
+            <div className="apv-actions">
+              {isApprove ? (
+                <>
+                  <button className="btn-sm btn-green" disabled={busy}
+                    onClick={() => respond(title, "approve", "")}>
+                    {busy ? "…" : "✓ APPROVE"}
+                  </button>
+                  <button className="btn-deny" disabled={busy}
+                    onClick={() => respond(title, "deny", "")}>
+                    {busy ? "…" : "✗ DENY"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <input
+                    className="apv-reply-input"
+                    placeholder="reply…"
+                    value={replyText[title] ?? ""}
+                    onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
+                  />
+                  <button className="btn-sm btn-cyan" disabled={busy || !replyText[title]?.trim()}
+                    onClick={() => respond(title, "answer", replyText[title])}>
+                    {busy ? "…" : "SEND"}
+                  </button>
+                  <button className="btn-sm btn-green" disabled={busy}
+                    onClick={() => respond(title, "approve", replyText[title])}>
+                    {busy ? "…" : "✓"}
+                  </button>
+                  <button className="btn-deny" disabled={busy}
+                    onClick={() => respond(title, "deny", "")}>
+                    {busy ? "…" : "✗"}
+                  </button>
+                </>
+              )}
+            </div>
+
+            {f && (
+              <div className="apv-flash" style={{ color: f.ok ? "#00FF88" : "#FF2244" }}>
+                {f.ok ? "✓ " : "✗ "}{f.msg}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -632,43 +1097,38 @@ function MailPanel({ call }) {
   }, [call, proj]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const id = setInterval(load, 30000);
-    return () => clearInterval(id);
-  }, [load]);
+  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
 
   return (
-    <Panel label="Mail · Brain Cards" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "mail" }} refreshing={loading}>
-      <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-        <input
-          className="compose-input"
-          style={{ flex: 1, fontSize: 10, padding: "3px 6px" }}
-          placeholder="filter project…"
-          value={proj}
-          onChange={e => setProj(e.target.value)}
-        />
-        <button className="btn-sm btn-cyan" onClick={load}>↻</button>
-      </div>
-      {err && <div className="error-txt">{err}</div>}
-      {cards.map((c, i) => (
-        <div className="row-item" key={c.id ?? i}>
-          <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
-            {c.project && <span className="tag gold">{c.project}</span>}
-            {c.status && <span className={`tag ${c.status === "open" ? "amber" : "green"}`}>{c.status}</span>}
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{ago(c.created_at)}</span>
-          </div>
-          <div style={{ fontWeight: 700, fontSize: 12, color: "#e0f4ff", lineHeight: 1.3 }}>{c.title}</div>
-          {c.content && (
-            <div style={{ fontSize: 10, color: "#006677", marginTop: 2, fontFamily: "'Share Tech Mono',monospace", whiteSpace: "pre-wrap", maxHeight: 40, overflow: "hidden" }}>
-              {c.content}
-            </div>
-          )}
+    <div className="full-tab-panel">
+      <Panel label="Mail · Brain Cards" badge="30S" badgeClass="amber" cornerClass="amber-corners"
+        style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
+        <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
+          <input className="compose-input" style={{ flex: 1, fontSize: 10, padding: "3px 6px" }}
+            placeholder="filter project…" value={proj} onChange={e => setProj(e.target.value)} />
+          <button className="btn-sm btn-cyan" onClick={load}>↻</button>
         </div>
-      ))}
-      {!loading && !err && cards.length === 0 && (
-        <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no cards</div>
-      )}
-    </Panel>
+        {err && <div className="error-txt">{err}</div>}
+        {cards.map((c, i) => (
+          <div className="row-item" key={c.id ?? i}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+              {c.project && <span className="tag gold">{c.project}</span>}
+              {c.status && <span className={`tag ${c.status === "open" ? "amber" : "green"}`}>{c.status}</span>}
+              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{ago(c.created_at)}</span>
+            </div>
+            <div style={{ fontWeight: 700, fontSize: 12, color: "#e0f4ff", lineHeight: 1.3 }}>{c.title}</div>
+            {c.content && (
+              <div style={{ fontSize: 10, color: "#006677", marginTop: 2, fontFamily: "'Share Tech Mono',monospace", whiteSpace: "pre-wrap", maxHeight: 40, overflow: "hidden" }}>
+                {c.content}
+              </div>
+            )}
+          </div>
+        ))}
+        {!loading && !err && cards.length === 0 && (
+          <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no cards</div>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -677,165 +1137,36 @@ function MailPanel({ call }) {
 // ---------------------------------------------------------------------------
 function ActivityPanel({ logs, loading, onRefresh, err }) {
   const levelColor = (l) => ({ error: "#FF2244", warn: "#FFAA00", info: "#00E5FF" }[l] ?? "#004455");
-
   return (
-    <Panel label="Activity · Brain Logs" badge="30S" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "activity" }} refreshing={loading}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
-      </div>
-      {err && <div className="error-txt">{err}</div>}
-      {logs.map((l, i) => (
-        <div className="row-item" key={l.id ?? i}>
-          <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
-            {l.level && (
-              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: levelColor(l.level), letterSpacing: "0.08em" }}>
-                [{l.level.toUpperCase()}]
-              </span>
-            )}
-            {l.project && <span className="tag">{l.project}</span>}
-            {l.source && <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{l.source}</span>}
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", marginLeft: "auto" }}>{ago(l.timestamp ?? l.created_at)}</span>
-          </div>
-          <div style={{ fontSize: 10, color: "#7ab", fontFamily: "'Share Tech Mono',monospace", lineHeight: 1.4, whiteSpace: "pre-wrap", maxHeight: 36, overflow: "hidden" }}>
-            {l.content ?? l.summary ?? ""}
-          </div>
+    <div className="full-tab-panel">
+      <Panel label="Activity · Brain Logs" badge="30S" badgeClass="amber" cornerClass="amber-corners"
+        style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+          <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
         </div>
-      ))}
-      {!loading && !err && logs.length === 0 && (
-        <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no logs</div>
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Lanes panel — /brain/projects
-// ---------------------------------------------------------------------------
-function LanesPanel({ call }) {
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
-
-  const load = useCallback(async () => {
-    setLoading(true); setErr(null);
-    const { status, data } = await call("GET", "/brain/projects").catch(() => ({ status: 0, data: null }));
-    setLoading(false);
-    if (status === 200) {
-      const arr = Array.isArray(data) ? data : (data?.projects ?? []);
-      setProjects(arr);
-    } else setErr(`HTTP ${status}`);
-  }, [call]);
-
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { const id = setInterval(load, 60000); return () => clearInterval(id); }, [load]);
-
-  const statusColor = (s) => {
-    if (!s) return "#004455";
-    s = s.toLowerCase();
-    if (s === "active" || s === "launched") return "#00FF88";
-    if (s === "building") return "#00E5FF";
-    if (s === "parked") return "#FFAA00";
-    return "#004455";
-  };
-
-  return (
-    <Panel label="Empire · Lanes" badge={projects.length ? `${projects.length}` : "–"} badgeClass="gold" cornerClass="gold-corners" style={{ gridArea: "lanes" }} refreshing={loading}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-cyan" onClick={load}>↻</button>
-      </div>
-      {err && <div className="error-txt">{err}</div>}
-      {projects.map((p, i) => (
-        <div className="lane-row" key={p.slug ?? p.id ?? i}>
-          <Dot color={statusColor(p.status)} size={5} />
-          <span style={{ fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 12, color: "#e0f4ff", flex: 1 }}>
-            {p.slug ?? p.name ?? p.project ?? "—"}
-          </span>
-          {p.status && (
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: statusColor(p.status), letterSpacing: "0.06em" }}>
-              {p.status.toUpperCase()}
-            </span>
-          )}
-          {p.next_action && (
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#FFAA00", maxWidth: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {p.next_action}
-            </span>
-          )}
-        </div>
-      ))}
-      {!loading && !err && projects.length === 0 && (
-        <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no projects</div>
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Send-to-SCs panel — POST /brain/cards
-// ---------------------------------------------------------------------------
-function SendSCsPanel({ call }) {
-  const [slug, setSlug] = useState("");
-  const [subj, setSubj] = useState("");
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const [flash, setFlash] = useState(null);
-
-  const send = async (mode) => {
-    if (!slug.trim() || !subj.trim()) { setFlash({ ok: false, msg: "slug + subject required" }); return; }
-    setSending(true); setFlash(null);
-    const prefix = mode === "ask" ? "HANDOFF" : "FYI";
-    const title = `${prefix} -> ${slug.trim()}: ${subj.trim()}`;
-    const { status } = await call("POST", "/brain/cards", {
-      title,
-      project: slug.trim(),
-      content: body.trim() || title,
-    }).catch(() => ({ status: 0 }));
-    setSending(false);
-    if (status === 200 || status === 201) {
-      setFlash({ ok: true, msg: "card sent" });
-      setSubj(""); setBody("");
-    } else {
-      setFlash({ ok: false, msg: `HTTP ${status}` });
-    }
-  };
-
-  return (
-    <Panel label="Send to SCs" badge="COMPOSE" cornerClass="green-corners" style={{ gridArea: "compose" }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 5, height: "100%" }}>
-        <input
-          className="compose-input"
-          placeholder="slug (e.g. kjwidgetz-api)"
-          value={slug}
-          onChange={e => setSlug(e.target.value)}
-        />
-        <input
-          className="compose-input"
-          placeholder="subject…"
-          value={subj}
-          onChange={e => setSubj(e.target.value)}
-        />
-        <textarea
-          className="compose-input"
-          placeholder="body / context (optional)"
-          value={body}
-          onChange={e => setBody(e.target.value)}
-          rows={3}
-          style={{ flex: 1, minHeight: 40 }}
-        />
-        <div style={{ display: "flex", gap: 6 }}>
-          <button className="btn-sm btn-cyan" style={{ flex: 1 }} onClick={() => send("ask")} disabled={sending}>
-            {sending ? "…" : "ASK (HANDOFF →)"}
-          </button>
-          <button className="btn-sm btn-gold" style={{ flex: 1 }} onClick={() => send("fyi")} disabled={sending}>
-            {sending ? "…" : "BROADCAST (FYI →)"}
-          </button>
-        </div>
-        {flash && (
-          <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: flash.ok ? "#00FF88" : "#FF2244", letterSpacing: "0.08em" }}>
-            {flash.ok ? "✓ " : "✗ "}{flash.msg}
+        {err && <div className="error-txt">{err}</div>}
+        {logs.map((l, i) => (
+          <div className="row-item" key={l.id ?? i}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+              {l.level && (
+                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: levelColor(l.level), letterSpacing: "0.08em" }}>
+                  [{l.level.toUpperCase()}]
+                </span>
+              )}
+              {l.project && <span className="tag">{l.project}</span>}
+              {l.source && <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{l.source}</span>}
+              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", marginLeft: "auto" }}>{ago(l.timestamp ?? l.created_at)}</span>
+            </div>
+            <div style={{ fontSize: 10, color: "#7ab", fontFamily: "'Share Tech Mono',monospace", lineHeight: 1.4, whiteSpace: "pre-wrap", maxHeight: 36, overflow: "hidden" }}>
+              {l.content ?? l.summary ?? ""}
+            </div>
           </div>
+        ))}
+        {!loading && !err && logs.length === 0 && (
+          <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no logs</div>
         )}
-      </div>
-    </Panel>
+      </Panel>
+    </div>
   );
 }
 
@@ -886,176 +1217,117 @@ function VaultPanel({ call }) {
   };
 
   return (
-    <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners" style={{ gridArea: "vault" }}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-gold" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
-          {showAdd ? "CANCEL" : "+ ADD"}
-        </button>
-      </div>
-      {showAdd && (
-        <form onSubmit={addVault} style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4, borderBottom: "1px solid #002233", paddingBottom: 8 }}>
-          {["project", "service", "key"].map(f => (
-            <input key={f} className="compose-input" placeholder={f} value={addForm[f]}
-              onChange={e => setAddForm(a => ({ ...a, [f]: e.target.value }))} />
-          ))}
-          <input className="compose-input" type="password" placeholder="value"
-            value={addForm.value} onChange={e => setAddForm(a => ({ ...a, value: e.target.value }))} />
-          <button type="submit" className="btn-sm btn-gold" disabled={addState === "loading"}>
-            {addState === "loading" ? "…" : "SAVE TO VAULT"}
+    <div className="full-tab-panel">
+      <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners"
+        style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
+          <button className="btn-sm btn-gold" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
+            {showAdd ? "CANCEL" : "+ ADD"}
           </button>
-          {addState && addState !== "loading" && (
-            <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: addState.ok ? "#00FF88" : "#FF2244" }}>
-              {addState.ok ? "✓ " : "✗ "}{addState.msg}
-            </div>
-          )}
-        </form>
-      )}
-      {VAULT_KEYS.map(({ project, key }) => {
-        const id = kstr(project, key);
-        const rev = revealed[id];
-        const busy = revealing[id];
-        const err = revealErr[id];
-        return (
-          <div className="vault-row" key={id} style={{ flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-              <div>
-                <span className="tag gold">{project}</span>
-                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#7ab" }}>{key}</span>
-              </div>
-              {!rev?.visible && (
-                <button className="btn-sm btn-gold" style={{ fontSize: 8 }} onClick={() => reveal(project, key)} disabled={busy}>
-                  {busy ? <span className="spinner" /> : "REVEAL"}
-                </button>
-              )}
-            </div>
-            {rev?.visible && (
-              <div style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", flexWrap: "wrap" }}>
-                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#00FF88", wordBreak: "break-all", flex: 1 }}>
-                  {rev.value}
-                </span>
-                <button className="btn-sm btn-green" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => copy(rev.value)}>COPY</button>
-                <button className="btn-sm btn-cyan" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => hide(project, key)}>HIDE</button>
+        </div>
+        {showAdd && (
+          <form onSubmit={addVault} style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4, borderBottom: "1px solid #002233", paddingBottom: 8 }}>
+            {["project", "service", "key"].map(f => (
+              <input key={f} className="compose-input" placeholder={f} value={addForm[f]}
+                onChange={e => setAddForm(a => ({ ...a, [f]: e.target.value }))} />
+            ))}
+            <input className="compose-input" type="password" placeholder="value"
+              value={addForm.value} onChange={e => setAddForm(a => ({ ...a, value: e.target.value }))} />
+            <button type="submit" className="btn-sm btn-gold" disabled={addState === "loading"}>
+              {addState === "loading" ? "…" : "SAVE TO VAULT"}
+            </button>
+            {addState && addState !== "loading" && (
+              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: addState.ok ? "#00FF88" : "#FF2244" }}>
+                {addState.ok ? "✓ " : "✗ "}{addState.msg}
               </div>
             )}
-            {err && <div className="error-txt" style={{ fontSize: 9 }}>{err}</div>}
-          </div>
-        );
-      })}
-    </Panel>
+          </form>
+        )}
+        {VAULT_KEYS.map(({ project, key }) => {
+          const id = kstr(project, key);
+          const rev = revealed[id];
+          const busy = revealing[id];
+          const err = revealErr[id];
+          return (
+            <div className="vault-row" key={id} style={{ flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+                <div>
+                  <span className="tag gold">{project}</span>
+                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#7ab" }}>{key}</span>
+                </div>
+                {!rev?.visible && (
+                  <button className="btn-sm btn-gold" style={{ fontSize: 8 }} onClick={() => reveal(project, key)} disabled={busy}>
+                    {busy ? <span className="spinner" /> : "REVEAL"}
+                  </button>
+                )}
+              </div>
+              {rev?.visible && (
+                <div style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", flexWrap: "wrap" }}>
+                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#00FF88", wordBreak: "break-all", flex: 1 }}>
+                    {rev.value}
+                  </span>
+                  <button className="btn-sm btn-green" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => copy(rev.value)}>COPY</button>
+                  <button className="btn-sm btn-cyan" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => hide(project, key)}>HIDE</button>
+                </div>
+              )}
+              {err && <div className="error-txt" style={{ fontSize: 9 }}>{err}</div>}
+            </div>
+          );
+        })}
+      </Panel>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Waiting On You — receives lifted state; condensed single-line rows
+// Products view — grouped tiles + search
 // ---------------------------------------------------------------------------
-function WaitingPanel({ call, items, loading, onRefresh, err }) {
-  const [replyText, setReplyText] = useState({});
-  const [acting, setActing] = useState({});
-  const [flash, setFlash] = useState({});
+function ProductsView() {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
 
-  const respond = async (title, action, text) => {
-    setActing(a => ({ ...a, [title]: true }));
-    setFlash(f => ({ ...f, [title]: null }));
-    const body = { title, action };
-    if (text?.trim()) body.text = text.trim();
-    const { status } = await call("POST", "/brain/respond", body).catch(() => ({ status: 0 }));
-    setActing(a => ({ ...a, [title]: false }));
-    if (status === 200) {
-      setFlash(f => ({ ...f, [title]: { ok: true, msg: `${action} sent` } }));
-      setReplyText(r => ({ ...r, [title]: "" }));
-      onRefresh();
-    } else {
-      setFlash(f => ({ ...f, [title]: { ok: false, msg: `HTTP ${status}` } }));
-    }
+  const renderGroup = (name, tiles, isSvc = false) => {
+    const filtered = q
+      ? tiles.filter(([label, url]) => label.toLowerCase().includes(q) || url.toLowerCase().includes(q))
+      : tiles;
+    if (filtered.length === 0) return null;
+    return (
+      <div key={name}>
+        <div className="prod-group-header">{name}</div>
+        <div className="prod-tiles">
+          {filtered.map(([label, url]) => (
+            <a key={label} href={url} target="_blank" rel="noopener noreferrer"
+              className={`prod-tile${isSvc ? " svc" : ""}`} title={url}>
+              {label}
+            </a>
+          ))}
+        </div>
+      </div>
+    );
   };
 
+  const svcTiles = SERVICES.map(name => [name, `https://${name}.onrender.com`]);
+
   return (
-    <Panel
-      label="Waiting On You"
-      badge={items.length ? `${items.length}` : "0"}
-      badgeClass="amber"
-      cornerClass="amber-corners"
-      style={{ gridArea: "waiting" }}
-      refreshing={loading}
-    >
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-        <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
-      </div>
-      {err && <div className="error-txt">{err}</div>}
-      {!loading && !err && items.length === 0 && (
-        <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>nothing waiting</div>
+    <div className="prod-wrap">
+      <input
+        className="prod-search"
+        placeholder="Search products, services, or URLs…"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+      />
+      {Object.entries(PRODUCT_REGISTRY).map(([name, tiles]) => renderGroup(name, tiles, false))}
+      {renderGroup("Render Services (APIs & Backends)", svcTiles, true)}
+      {q && Object.values(PRODUCT_REGISTRY).every(t => t.filter(([l, u]) => l.toLowerCase().includes(q) || u.toLowerCase().includes(q)).length === 0) &&
+        svcTiles.filter(([l, u]) => l.toLowerCase().includes(q) || u.toLowerCase().includes(q)).length === 0 && (
+        <div className="muted-txt" style={{ padding: "16px 0", textAlign: "center" }}>no results for "{query}"</div>
       )}
-      {items.map((item, i) => {
-        const title = item.title ?? item.id ?? String(i);
-        const isApprove = item.action_type === "approve" || item.type === "approve";
-        const busy = acting[title];
-        const f = flash[title];
-        return (
-          <div key={title} style={{ marginBottom: 1 }}>
-            <div className="waiting-row-compact">
-              <span className="waiting-title" title={title}>{title}</span>
-              {isApprove ? (
-                <>
-                  <button className="btn-sm btn-green" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
-                    onClick={() => respond(title, "approve", "")}>
-                    {busy ? "…" : "✓"}
-                  </button>
-                  <button className="btn-deny" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
-                    onClick={() => respond(title, "deny", "")}>
-                    {busy ? "…" : "✗"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <input
-                    className="compose-input reply-inline"
-                    placeholder="reply…"
-                    value={replyText[title] ?? ""}
-                    onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
-                  />
-                  <button className="btn-sm btn-cyan" style={{ padding: "2px 6px", fontSize: 9 }}
-                    disabled={busy || !replyText[title]?.trim()}
-                    onClick={() => respond(title, "answer", replyText[title])}>
-                    SEND
-                  </button>
-                  <button className="btn-sm btn-green" style={{ padding: "2px 6px", fontSize: 9 }} disabled={busy}
-                    onClick={() => respond(title, "approve", replyText[title])}>✓</button>
-                  <button className="btn-deny" style={{ padding: "2px 6px", fontSize: 9 }} disabled={busy}
-                    onClick={() => respond(title, "deny", "")}>✗</button>
-                </>
-              )}
-            </div>
-            {f && (
-              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: f.ok ? "#00FF88" : "#FF2244", paddingLeft: 2 }}>
-                {f.ok ? "✓ " : "✗ "}{f.msg}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </Panel>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Product quick-links panel
-// ---------------------------------------------------------------------------
-function QuickLinksPanel() {
-  return (
-    <Panel label="Product Quick-Links" badge="LINKS" badgeClass="green" cornerClass="green-corners" style={{ gridArea: "qlinks" }}>
-      <div className="quick-links-grid">
-        {PRODUCT_LINKS.map(({ label, url }) => (
-          <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="quick-link-tile">
-            {label}
-          </a>
-        ))}
-      </div>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Quick commands panel — creates HANDOFF cards via POST /brain/cards
+// Quick commands panel
 // ---------------------------------------------------------------------------
 function QuickCommandsPanel({ call }) {
   const [flash, setFlash] = useState({});
@@ -1079,27 +1351,30 @@ function QuickCommandsPanel({ call }) {
   };
 
   return (
-    <Panel label="Quick Commands" badge="CMDS" badgeClass="amber" cornerClass="amber-corners" style={{ gridArea: "qcmds" }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        {QUICK_COMMANDS.map((cmd) => (
-          <div key={cmd.label}>
-            <button
-              className="btn-sm btn-amber"
-              style={{ width: "100%", textAlign: "left", letterSpacing: "0.1em", fontSize: 9 }}
-              disabled={sending[cmd.label]}
-              onClick={() => send(cmd)}
-            >
-              {sending[cmd.label] ? "…" : cmd.label}
-            </button>
-            {flash[cmd.label] && (
-              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: flash[cmd.label].ok ? "#00FF88" : "#FF2244", marginTop: 2, paddingLeft: 2 }}>
-                {flash[cmd.label].ok ? "✓ " : "✗ "}{flash[cmd.label].msg}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </Panel>
+    <div className="full-tab-panel">
+      <Panel label="Quick Commands" badge="CMDS" badgeClass="amber" cornerClass="amber-corners"
+        style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          {QUICK_COMMANDS.map((cmd) => (
+            <div key={cmd.label}>
+              <button
+                className="btn-sm btn-amber"
+                style={{ width: "100%", textAlign: "left", letterSpacing: "0.1em", fontSize: 9 }}
+                disabled={sending[cmd.label]}
+                onClick={() => send(cmd)}
+              >
+                {sending[cmd.label] ? "…" : cmd.label}
+              </button>
+              {flash[cmd.label] && (
+                <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: flash[cmd.label].ok ? "#00FF88" : "#FF2244", marginTop: 2, paddingLeft: 2 }}>
+                  {flash[cmd.label].ok ? "✓ " : "✗ "}{flash[cmd.label].msg}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </div>
   );
 }
 
@@ -1112,17 +1387,18 @@ export default function KJCockpit() {
 
   const [gwKey, setGwKey]       = useState(() => sessionStorage.getItem(GW_SESSION_KEY) ?? "");
   const [wrongKey, setWrongKey] = useState(false);
-  const [gwOk, setGwOk]         = useState(null); // null=unchecked, true, false
+  const [gwOk, setGwOk]         = useState(null);
+  const [activeTab, setActiveTab] = useState("Dashboard");
 
-  // Lifted waiting state — shared between WaitingPanel and StatusStrip
-  const [waitingItems, setWaitingItems]   = useState([]);
+  // Lifted waiting state — shared across tabs
+  const [waitingItems, setWaitingItems]     = useState([]);
   const [waitingLoading, setWaitingLoading] = useState(false);
-  const [waitingErr, setWaitingErr]       = useState(null);
+  const [waitingErr, setWaitingErr]         = useState(null);
 
-  // Lifted logs state — shared between ActivityPanel and StatusStrip
-  const [logs, setLogs]         = useState([]);
+  // Lifted logs state — shared across tabs
+  const [logs, setLogs]           = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
-  const [logsErr, setLogsErr]   = useState(null);
+  const [logsErr, setLogsErr]     = useState(null);
 
   // Inject CSS once
   useEffect(() => {
@@ -1212,7 +1488,7 @@ export default function KJCockpit() {
   };
 
   const gwStatusColor = gwOk === true ? "#00FF88" : gwOk === false ? "#FF2244" : "#FFAA00";
-  const errorCount = logs.filter(l => l.level === "error").length;
+  const approvalsBadge = waitingItems.length > 0 ? `Approvals (${waitingItems.length})` : "Approvals";
 
   return (
     <div className="kjle-root">
@@ -1236,7 +1512,6 @@ export default function KJCockpit() {
               </span>
             </div>
           </div>
-
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <Dot color={gwStatusColor} pulse size={6} />
@@ -1260,37 +1535,57 @@ export default function KJCockpit() {
         <div className="gold-rule" />
       </div>
 
-      {/* STATUS STRIP — full width, below header */}
+      {/* TAB BAR */}
       {gwKey && (
-        <StatusStrip
-          gwOk={gwOk}
-          waitingCount={waitingItems.length}
-          errorCount={errorCount}
-        />
+        <div className="tabbar">
+          {TABS.map(t => (
+            <button
+              key={t}
+              className={`tab-btn${activeTab === t ? " active" : ""}`}
+              onClick={() => setActiveTab(t)}
+            >
+              {t === "Approvals" ? approvalsBadge : t}
+            </button>
+          ))}
+        </div>
       )}
 
-      {/* MAIN DASHBOARD GRID */}
+      {/* TAB CONTENT */}
       {gwKey && (
-        <div className="main-grid">
-          <WaitingPanel
-            call={call}
-            items={waitingItems}
-            loading={waitingLoading}
-            onRefresh={loadWaiting}
-            err={waitingErr}
-          />
-          <MailPanel call={call} />
-          <LanesPanel call={call} />
-          <ActivityPanel
-            logs={logs}
-            loading={logsLoading}
-            onRefresh={loadLogs}
-            err={logsErr}
-          />
-          <SendSCsPanel call={call} />
-          <VaultPanel call={call} />
-          <QuickLinksPanel />
-          <QuickCommandsPanel call={call} />
+        <div className="tab-content">
+          {activeTab === "Dashboard" && (
+            <DashboardView
+              gwOk={gwOk}
+              waitingItems={waitingItems}
+              waitingLoading={waitingLoading}
+              onRefreshWaiting={loadWaiting}
+              waitingErr={waitingErr}
+              logs={logs}
+              logsLoading={logsLoading}
+              call={call}
+            />
+          )}
+          {activeTab === "Approvals" && (
+            <ApprovalsView
+              items={waitingItems}
+              loading={waitingLoading}
+              onRefresh={loadWaiting}
+              err={waitingErr}
+              call={call}
+            />
+          )}
+          {activeTab === "Mail" && <MailPanel call={call} />}
+          {activeTab === "Activity" && (
+            <ActivityPanel
+              logs={logs}
+              loading={logsLoading}
+              onRefresh={loadLogs}
+              err={logsErr}
+            />
+          )}
+          {activeTab === "Vault" && <VaultPanel call={call} />}
+          {activeTab === "Products" && <ProductsView />}
+          {activeTab === "Commands" && <QuickCommandsPanel call={call} />}
         </div>
       )}
 
