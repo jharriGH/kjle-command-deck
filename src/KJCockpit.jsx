@@ -489,13 +489,22 @@ html, body { background: var(--bg); height: 100%; font-family: var(--font-body);
 .apv-summary.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .apv-meta { display: flex; align-items: center; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
 .apv-age { font-family: var(--font-body); font-size: 11px; color: var(--text-dim); }
-.apv-actions { display: flex; align-items: center; gap: 8px; margin-top: 11px; flex-wrap: wrap; }
-.apv-reply-input {
-  flex: 1; min-width: 100px; background: var(--bg); border: 1px solid var(--border);
+.apv-actions { display: flex; align-items: flex-start; gap: 8px; margin-top: 11px; flex-wrap: wrap; }
+.apv-msg-input {
+  flex: 1; min-width: 120px;
+  background: var(--panel-2); border: 1px solid var(--border);
   border-radius: var(--radius-btn);
-  color: var(--text); font-family: var(--font-body); font-size: 12px; padding: 5px 9px; outline: none;
+  color: var(--text); font-family: var(--font-body); font-size: 12px;
+  padding: 5px 9px; outline: none; resize: none;
+  height: 30px; overflow: hidden; transition: height 0.15s; line-height: 1.4;
 }
-.apv-reply-input:focus { border-color: var(--violet); }
+.apv-msg-input:focus { border-color: var(--violet); height: 64px; overflow: auto; }
+.apv-msg-input::placeholder { color: var(--text-dim); }
+.apv-btn-row { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+@media (max-width: 600px) {
+  .apv-actions { flex-direction: column; }
+  .apv-msg-input { width: 100%; flex: none; }
+}
 .apv-flash { font-size: 11px; margin-top: 6px; }
 .apv-empty {
   padding: 28px 10px; text-align: center; font-size: 13px; color: var(--text-dim);
@@ -814,29 +823,47 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
 // ---------------------------------------------------------------------------
 function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
   const [expanded, setExpanded] = useState(false);
-  const [replyText, setReplyText] = useState("");
+  const [msgText, setMsgText] = useState("");
   const [acting, setActing] = useState(false);
+  const [sending, setSending] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [sendFlash, setSendFlash] = useState(null); // "sent" | "error" | null
 
   const id = item.id ?? item.title ?? "";
   const title = item.title ?? id;
-  const isApprove = item.type === "approve";
 
-  const respond = async (action, text) => {
+  const respond = async (action) => {
     setActing(true);
     setFlash(null);
     const body = { title, action };
-    if (text?.trim()) body.text = text.trim();
+    if (msgText.trim()) body.text = msgText.trim();
     const { status } = await call("POST", "/brain/respond", body).catch(() => ({ status: 0 }));
     setActing(false);
     if (status === 200) {
       setFlash({ ok: true, msg: `${action} sent` });
-      setReplyText("");
+      setMsgText("");
       onRefresh();
     } else {
-      setFlash({ ok: false, msg: `HTTP ${status}` });
+      setFlash({ ok: false, msg: "Failed — retry" });
     }
   };
+
+  const sendMessage = async () => {
+    if (!msgText.trim() || sending) return;
+    setSending(true);
+    setSendFlash(null);
+    const { status } = await call("POST", "/brain/respond", { title, action: "answer", text: msgText.trim() }).catch(() => ({ status: 0 }));
+    setSending(false);
+    if (status === 200) {
+      setMsgText("");
+      setSendFlash("sent");
+      setTimeout(() => setSendFlash(null), 2000);
+    } else {
+      setSendFlash("error");
+    }
+  };
+
+  const isBusy = acting || sending;
 
   return (
     <div className={`apv-card${isFyiCard ? " fyi" : ""}`}>
@@ -857,40 +884,35 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
         <span className="tag dim">{item.type ?? "pending"}</span>
       </div>
       <div className="apv-actions">
-        {isApprove ? (
-          <>
-            <button className="btn-sm btn-green" disabled={acting}
-              onClick={() => respond("approve", "")}>
-              {acting ? "…" : "✓ Approve"}
+        <textarea
+          className="apv-msg-input"
+          placeholder="Message this lane…"
+          value={msgText}
+          rows={1}
+          onChange={e => setMsgText(e.target.value)}
+        />
+        <div className="apv-btn-row">
+          {sendFlash === "sent" ? (
+            <span style={{ fontSize: 11, color: "var(--green)", padding: "5px 4px", whiteSpace: "nowrap" }}>Sent ✓</span>
+          ) : (
+            <button className="btn-sm btn-primary" disabled={isBusy || !msgText.trim()}
+              onClick={sendMessage}>
+              {sending ? "…" : "Send"}
             </button>
-            <button className="btn-sm btn-deny" disabled={acting}
-              onClick={() => respond("deny", "")}>
-              {acting ? "…" : "✗ Deny"}
-            </button>
-          </>
-        ) : (
-          <>
-            <input
-              className="apv-reply-input"
-              placeholder="reply…"
-              value={replyText}
-              onChange={e => setReplyText(e.target.value)}
-            />
-            <button className="btn-sm btn-primary" disabled={acting || !replyText.trim()}
-              onClick={() => respond("answer", replyText)}>
-              {acting ? "…" : "Send"}
-            </button>
-            <button className="btn-sm btn-green" disabled={acting}
-              onClick={() => respond("approve", replyText)}>
-              {acting ? "…" : "✓"}
-            </button>
-            <button className="btn-sm btn-deny" disabled={acting}
-              onClick={() => respond("deny", "")}>
-              {acting ? "…" : "✗"}
-            </button>
-          </>
-        )}
+          )}
+          <button className="btn-sm btn-green" disabled={isBusy}
+            onClick={() => respond("approve")}>
+            {acting ? "…" : "✓ Approve"}
+          </button>
+          <button className="btn-sm btn-deny" disabled={isBusy}
+            onClick={() => respond("deny")}>
+            {acting ? "…" : "✗ Deny"}
+          </button>
+        </div>
       </div>
+      {sendFlash === "error" && (
+        <div className="apv-flash" style={{ color: "var(--red)" }}>Failed — retry</div>
+      )}
       {flash && (
         <div className="apv-flash" style={{ color: flash.ok ? "var(--green)" : "var(--red)" }}>
           {flash.ok ? "✓ " : "✗ "}{flash.msg}
