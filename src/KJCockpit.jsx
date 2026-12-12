@@ -6,20 +6,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 const GW_BASE = "https://kj-ai-gateway.onrender.com";
 const GW_SESSION_KEY = "gw_key";   // sessionStorage key for gateway API key
 
-// Known vault key names (names only — values never stored client-side)
-const VAULT_KEYS = [
-  { project: "kj-ai-gateway", key: "ANTHROPIC_API_KEY" },
-  { project: "kj-ai-gateway", key: "GATEWAY_KEYS" },
-  { project: "kj-ai-gateway", key: "BRAIN_KEY" },
-  { project: "kj-ai-gateway", key: "KJE_COSTS_SERVICE_KEY" },
-  { project: "kj-ai-gateway", key: "KJE_COSTS_SUPABASE_URL" },
-  { project: "kje-mcp",       key: "DISPATCH_KEY" },
-  { project: "kje-mcp",       key: "BRAIN_KEY" },
-  { project: "empire",        key: "GITHUB_PAT" },
-  { project: "empire",        key: "RENDER_API_KEY" },
-  { project: "empire",        key: "RAILWAY_TOKEN" },
-];
-
 // ---------------------------------------------------------------------------
 // EDIT HERE — product registry grouped link directory
 // ---------------------------------------------------------------------------
@@ -76,8 +62,7 @@ const PRODUCT_REGISTRY = {
   ],
 };
 
-// EDIT HERE — Live Render web services (https://<name>.onrender.com).
-// Some are API/backends, not marketing pages.
+// EDIT HERE — Live Render web services
 const SERVICES = [
   "linkedenginez-api","socialenginez-api","intentenginez-api","websiteenginez-scraper",
   "rankenginez-gate-adapter","inboxenginez-api","kj-ai-gateway","contactenginez-api",
@@ -92,7 +77,7 @@ const SERVICES = [
 ];
 
 // ---------------------------------------------------------------------------
-// Quick commands — each button creates a HANDOFF card via POST /brain/cards
+// Quick commands
 // ---------------------------------------------------------------------------
 const QUICK_COMMANDS = [
   {
@@ -123,19 +108,50 @@ const QUICK_COMMANDS = [
 
 const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands"];
 
+// FYI heuristic patterns for approvals split
+const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
+const isFyi = (title) => {
+  const low = (title ?? "").toLowerCase();
+  return FYI_PATTERNS.some(p => low.includes(p));
+};
+
 // ---------------------------------------------------------------------------
-// Global CSS
+// Theme tokens (CSS vars) + Global CSS
 // ---------------------------------------------------------------------------
 const GLOBAL_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Share+Tech+Mono&display=swap');
+
+:root {
+  --bg: #0D1117;
+  --panel: #161B22;
+  --panel-2: #1C2230;
+  --border: #272E3A;
+  --text: #E6EDF3;
+  --text-dim: #8B949E;
+  --heading: #FFFFFF;
+  --violet: #7C6CF0;
+  --violet-hover: #6D5EF0;
+  --blue: #4A90D9;
+  --green: #3FB950;
+  --green-bg: #132B1D;
+  --amber: #D9A441;
+  --amber-bg: #2E2612;
+  --red: #E5484D;
+  --red-bg: #2B1517;
+  --radius-card: 12px;
+  --radius-btn: 8px;
+  --radius-pill: 999px;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Share Tech Mono', ui-monospace, monospace;
+}
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { background: #010810; height: 100%; }
+html, body { background: var(--bg); height: 100%; font-family: var(--font-body); }
 #root { height: 100%; }
 
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; box-shadow: 0 0 4px currentColor; }
-  50%       { opacity: 0.3; box-shadow: none; }
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
 }
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(6px); }
@@ -150,560 +166,400 @@ html, body { background: #010810; height: 100%; }
 }
 
 .kjle-root {
-  font-family: 'Rajdhani', sans-serif;
-  background: #010810;
+  font-family: var(--font-body);
+  background: var(--bg);
   width: 100vw;
   height: 100vh;
   overflow: hidden;
   position: relative;
-  color: #e0f4ff;
+  color: var(--text);
   display: flex;
   flex-direction: column;
 }
-.kjle-root::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: radial-gradient(circle, #002233 1px, transparent 1px);
-  background-size: 24px 24px;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.5;
-}
-.scanlines {
-  position: fixed;
-  inset: 0;
-  background: repeating-linear-gradient(
-    0deg, transparent, transparent 2px,
-    rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px
-  );
-  pointer-events: none;
-  z-index: 10;
+
+.spinner {
+  display: inline-block; width: 12px; height: 12px;
+  border: 2px solid var(--border); border-top-color: var(--violet);
+  border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle;
 }
 
-.panel {
-  background: #000D1A;
-  border: 1px solid #002233;
-  box-shadow: inset 0 1px 0 rgba(0,229,255,0.13);
-  position: relative;
-  overflow: hidden;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  animation: fade-up 0.5s ease both;
-  display: flex;
-  flex-direction: column;
-}
-.panel:hover {
-  border-color: rgba(0,229,255,0.27);
-  box-shadow: inset 0 1px 0 rgba(0,229,255,0.13), 0 0 12px rgba(0,229,255,0.08);
-}
-.panel::before {
-  content: ''; position: absolute; top: -1px; left: -1px;
-  width: 6px; height: 6px;
-  border-top: 1px solid #00E5FF; border-left: 1px solid #00E5FF; z-index: 5;
-}
-.panel::after {
-  content: ''; position: absolute; bottom: -1px; right: -1px;
-  width: 6px; height: 6px;
-  border-bottom: 1px solid #00E5FF; border-right: 1px solid #00E5FF; z-index: 5;
-}
-.panel.gold-corners::before, .panel.gold-corners::after { border-color: #FFD700; }
-.panel.green-corners::before, .panel.green-corners::after { border-color: #00FF88; }
-.panel.amber-corners::before, .panel.amber-corners::after { border-color: #FFAA00; }
-
-.panel-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 7px 10px 5px; border-bottom: 1px solid #002233; flex-shrink: 0;
-}
-.panel-label {
-  font-family: 'Rajdhani', sans-serif; font-size: 8px; font-weight: 700;
-  letter-spacing: 0.2em; text-transform: uppercase; color: #004455;
-}
-.panel-badge {
-  font-family: 'Share Tech Mono', monospace; font-size: 8px; color: #00E5FF; letter-spacing: 0.06em;
-}
-.panel-badge.gold  { color: #FFD700; }
-.panel-badge.green { color: #00FF88; }
-.panel-badge.amber { color: #FFAA00; }
-
-.panel-body {
-  flex: 1; padding: 7px 10px; overflow-y: auto; overflow-x: hidden;
-  scrollbar-width: thin; scrollbar-color: #002233 transparent;
-}
-
-.topbar {
-  height: 50px; background: #000810;
-  border-bottom: 1px solid rgba(255,215,0,0.2);
-  display: flex; flex-direction: column;
-  animation: slide-down 0.4s ease both; flex-shrink: 0; z-index: 100; position: relative;
-}
-.topbar-inner {
-  flex: 1; display: flex; align-items: center;
-  justify-content: space-between; padding: 0 16px;
-}
-.gold-rule {
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent 0%, rgba(255,215,0,0.08) 10%,
-    rgba(255,215,0,0.65) 50%,
-    rgba(255,215,0,0.08) 90%, transparent 100%);
-  flex-shrink: 0;
-}
 .sdot {
   display: inline-block; border-radius: 50%; flex-shrink: 0;
 }
 .sdot.pulse { animation: pulse-dot 1.8s ease-in-out infinite; }
 
-.bbar {
-  height: 24px; background: #000810;
-  border-top: 1px solid rgba(255,215,0,0.1);
+/* ---------------------------------------------------------------------------
+   PANEL CARDS
+   --------------------------------------------------------------------------- */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  animation: fade-up 0.4s ease both;
+  display: flex;
+  flex-direction: column;
+}
+.panel:hover {
+  border-color: rgba(124,108,240,0.3);
+  box-shadow: 0 0 0 1px rgba(124,108,240,0.1);
+}
+.panel-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 14px; flex-shrink: 0; position: relative; z-index: 100;
+  padding: 10px 14px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.panel-label {
+  font-family: var(--font-body); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim);
+}
+.panel-badge {
+  font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); letter-spacing: 0.06em;
+}
+.panel-badge.violet { color: var(--violet); }
+.panel-badge.green  { color: var(--green); }
+.panel-badge.amber  { color: var(--amber); }
+.panel-body {
+  flex: 1; padding: 10px 14px; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
 
+/* ---------------------------------------------------------------------------
+   TOP BAR
+   --------------------------------------------------------------------------- */
+.topbar {
+  height: 52px; background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  animation: slide-down 0.4s ease both; flex-shrink: 0; z-index: 100; position: relative;
+}
+.topbar-inner {
+  flex: 1; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 20px;
+}
+
+/* ---------------------------------------------------------------------------
+   BOTTOM BAR
+   --------------------------------------------------------------------------- */
+.bbar {
+  height: 28px; background: var(--panel);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; flex-shrink: 0; position: relative; z-index: 100;
+}
+
+/* ---------------------------------------------------------------------------
+   LOGIN
+   --------------------------------------------------------------------------- */
 .login-overlay {
-  position: fixed; inset: 0; background: rgba(1,8,16,0.97);
+  position: fixed; inset: 0; background: rgba(13,17,23,0.97);
   display: flex; align-items: center; justify-content: center;
   z-index: 999;
 }
 .login-box {
-  background: #000D1A; border: 1px solid rgba(0,229,255,0.4);
-  padding: 32px 40px; min-width: 320px; text-align: center;
-  position: relative;
-}
-.login-box::before {
-  content: ''; position: absolute; top: -1px; left: -1px;
-  width: 10px; height: 10px;
-  border-top: 2px solid #00E5FF; border-left: 2px solid #00E5FF;
-}
-.login-box::after {
-  content: ''; position: absolute; bottom: -1px; right: -1px;
-  width: 10px; height: 10px;
-  border-bottom: 2px solid #00E5FF; border-right: 2px solid #00E5FF;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 36px 44px; min-width: 340px; text-align: center;
 }
 .login-input {
-  width: 100%; background: #010810; border: 1px solid #002233; color: #e0f4ff;
-  font-family: 'Share Tech Mono', monospace; font-size: 13px;
-  padding: 8px 12px; margin: 14px 0 10px; letter-spacing: 0.08em;
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  color: var(--text);
+  font-family: var(--font-mono); font-size: 13px;
+  padding: 10px 14px; margin: 16px 0 12px; letter-spacing: 0.08em;
   outline: none;
 }
-.login-input:focus { border-color: rgba(0,229,255,0.5); }
+.login-input:focus { border-color: var(--violet); }
 .login-btn {
-  background: rgba(0,229,255,0.1); border: 1px solid #00E5FF; color: #00E5FF;
-  font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 13px;
-  letter-spacing: 0.18em; text-transform: uppercase; padding: 7px 24px;
+  background: var(--violet); border: none; color: #fff;
+  font-family: var(--font-body); font-weight: 700; font-size: 14px;
+  border-radius: var(--radius-btn);
+  letter-spacing: 0.06em; padding: 10px 24px;
   cursor: pointer; width: 100%; transition: background 0.15s;
 }
-.login-btn:hover { background: rgba(0,229,255,0.18); }
+.login-btn:hover { background: var(--violet-hover); }
 
-.spinner {
-  display: inline-block; width: 10px; height: 10px;
-  border: 1.5px solid rgba(0,229,255,0.2); border-top-color: #00E5FF;
-  border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle;
-}
-
-.row-item {
-  padding: 5px 0; border-bottom: 1px solid rgba(0,34,51,0.8);
-  font-size: 11px; line-height: 1.4;
-}
-.row-item:last-child { border-bottom: none; }
-
-.tag {
-  display: inline-block; font-family: 'Share Tech Mono', monospace;
-  font-size: 8px; padding: 1px 5px; border-radius: 2px;
-  background: rgba(0,229,255,0.1); color: #00E5FF; letter-spacing: 0.06em;
-  margin-right: 4px; white-space: nowrap;
-}
-.tag.gold  { background: rgba(255,215,0,0.1); color: #FFD700; }
-.tag.green { background: rgba(0,255,136,0.1); color: #00FF88; }
-.tag.amber { background: rgba(255,170,0,0.1); color: #FFAA00; }
-
-.compose-input {
-  width: 100%; background: #010810; border: 1px solid #002233; color: #e0f4ff;
-  font-family: 'Share Tech Mono', monospace; font-size: 11px;
-  padding: 5px 8px; resize: none; outline: none;
-}
-.compose-input:focus { border-color: rgba(0,229,255,0.4); }
-
-.btn-sm {
-  font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 10px;
-  letter-spacing: 0.16em; text-transform: uppercase; padding: 4px 10px;
-  border: 1px solid; cursor: pointer; transition: background 0.15s;
-}
-.btn-sm:disabled { opacity: 0.4; cursor: default; }
-.btn-cyan  { border-color: #00E5FF; color: #00E5FF; background: rgba(0,229,255,0.07); }
-.btn-cyan:hover  { background: rgba(0,229,255,0.16); }
-.btn-gold  { border-color: #FFD700; color: #FFD700; background: rgba(255,215,0,0.07); }
-.btn-gold:hover  { background: rgba(255,215,0,0.16); }
-.btn-green { border-color: #00FF88; color: #00FF88; background: rgba(0,255,136,0.07); }
-.btn-green:hover { background: rgba(0,255,136,0.16); }
-.btn-amber { border-color: #FFAA00; color: #FFAA00; background: rgba(255,170,0,0.07); }
-.btn-amber:hover { background: rgba(255,170,0,0.16); }
-.btn-deny {
-  font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 10px;
-  letter-spacing: 0.16em; text-transform: uppercase; padding: 4px 8px;
-  border: 1px solid #FF2244; color: #FF2244; background: rgba(255,34,68,0.07);
-  cursor: pointer; transition: background 0.15s;
-}
-.btn-deny:hover { background: rgba(255,34,68,0.16); }
-.btn-deny:disabled { opacity: 0.4; cursor: default; }
-
-.vault-row {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 0; border-bottom: 1px solid rgba(0,34,51,0.6);
-}
-.vault-row:last-child { border-bottom: none; }
-
-.lane-row {
-  display: flex; align-items: baseline; gap: 6px;
-  padding: 4px 0; border-bottom: 1px solid rgba(0,34,51,0.6);
-}
-.lane-row:last-child { border-bottom: none; }
-
-.error-txt { color: #FF2244; font-family: 'Share Tech Mono', monospace; font-size: 10px; }
-
-/* -------------------------------------------------------------------------
+/* ---------------------------------------------------------------------------
    STATUS STRIP
-   ------------------------------------------------------------------------- */
+   --------------------------------------------------------------------------- */
 .status-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  height: 34px;
-  flex-shrink: 0;
-  background: #000810;
-  border-bottom: 1px solid rgba(0,34,51,0.9);
-  position: relative;
-  z-index: 50;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 16px; height: 36px; flex-shrink: 0;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+  position: relative; z-index: 50; overflow-x: auto; scrollbar-width: none;
 }
 .status-strip::-webkit-scrollbar { display: none; }
-.svc-pill {
-  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
-}
-.svc-name {
-  font-family: 'Share Tech Mono', monospace; font-size: 8px;
-  letter-spacing: 0.1em; color: #004455;
-}
-.strip-sep {
-  width: 1px; height: 14px; background: #002233; flex-shrink: 0; margin: 0 2px;
-}
-.strip-stat {
-  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
-}
-.strip-label {
-  font-family: 'Rajdhani', sans-serif; font-size: 8px; font-weight: 700;
-  letter-spacing: 0.14em; text-transform: uppercase; color: #003344;
-}
-.strip-val {
-  font-family: 'Share Tech Mono', monospace; font-size: 10px; font-weight: 700;
-  letter-spacing: 0.06em;
-}
-.strip-val.amber { color: #FFAA00; }
-.strip-val.red   { color: #FF2244; }
-.strip-val.green { color: #00FF88; }
-.strip-val.neutral { color: #004455; }
+.svc-pill { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.svc-name { font-family: var(--font-body); font-size: 11px; font-weight: 500; color: var(--text-dim); }
+.strip-sep { width: 1px; height: 14px; background: var(--border); flex-shrink: 0; margin: 0 4px; }
+.strip-stat { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.strip-label { font-family: var(--font-body); font-size: 11px; font-weight: 600; color: var(--text-dim); letter-spacing: 0.02em; }
+.strip-val { font-family: var(--font-body); font-size: 12px; font-weight: 700; }
+.strip-val.amber  { color: var(--amber); }
+.strip-val.red    { color: var(--red); }
+.strip-val.green  { color: var(--green); }
+.strip-val.neutral { color: var(--text-dim); }
 
-/* -------------------------------------------------------------------------
+/* ---------------------------------------------------------------------------
    TAB BAR
-   ------------------------------------------------------------------------- */
+   --------------------------------------------------------------------------- */
 .tabbar {
-  display: flex;
-  background: #000810;
-  border-bottom: 1px solid rgba(0,34,51,0.9);
-  flex-shrink: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0 8px;
-  position: relative;
-  z-index: 50;
-  gap: 0;
+  display: flex; background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0; overflow-x: auto; scrollbar-width: none;
+  padding: 0 12px; position: relative; z-index: 50; gap: 0;
 }
 .tabbar::-webkit-scrollbar { display: none; }
 .tab-btn {
-  font-family: 'Rajdhani', sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #004455;
-  background: none;
-  border: none;
+  font-family: var(--font-body); font-size: 13px; font-weight: 500;
+  color: var(--text-dim); background: none; border: none;
   border-bottom: 2px solid transparent;
-  padding: 8px 13px 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: color 0.15s, border-color 0.15s;
+  padding: 10px 16px 8px; cursor: pointer; white-space: nowrap;
+  flex-shrink: 0; transition: color 0.15s, border-color 0.15s;
 }
-.tab-btn:hover { color: #00BFFF; }
-.tab-btn.active { color: #FFD700; border-bottom-color: #FFD700; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--violet); border-bottom-color: var(--violet); font-weight: 600; }
 
-/* -------------------------------------------------------------------------
-   TAB CONTENT AREA
-   ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+   TAB CONTENT
+   --------------------------------------------------------------------------- */
 .tab-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: #002233 transparent;
-  position: relative;
-  z-index: 2;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  position: relative; z-index: 2;
 }
 
-/* -------------------------------------------------------------------------
-   DASHBOARD VIEW
-   ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+   STATUS / TAG PILLS
+   --------------------------------------------------------------------------- */
+.tag {
+  display: inline-block; font-family: var(--font-body);
+  font-size: 11px; font-weight: 500; padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(124,108,240,0.12); color: var(--violet);
+  margin-right: 4px; white-space: nowrap;
+}
+.tag.green  { background: var(--green-bg); color: var(--green); }
+.tag.amber  { background: var(--amber-bg); color: var(--amber); }
+.tag.red    { background: var(--red-bg);   color: var(--red); }
+.tag.dim    { background: rgba(255,255,255,0.05); color: var(--text-dim); }
+
+/* ---------------------------------------------------------------------------
+   BUTTONS
+   --------------------------------------------------------------------------- */
+.btn-sm {
+  font-family: var(--font-body); font-weight: 600; font-size: 12px;
+  padding: 5px 12px; border-radius: var(--radius-btn);
+  border: none; cursor: pointer; transition: background 0.15s, opacity 0.15s;
+  white-space: nowrap;
+}
+.btn-sm:disabled { opacity: 0.4; cursor: default; }
+
+.btn-primary  { background: var(--violet); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--violet-hover); }
+
+.btn-green  { background: var(--green); color: #fff; }
+.btn-green:hover:not(:disabled) { background: #35a346; }
+
+.btn-red    { background: var(--red); color: #fff; }
+.btn-red:hover:not(:disabled) { background: #c93b40; }
+
+.btn-secondary {
+  background: transparent; color: var(--text-dim);
+  border: 1px solid var(--border) !important;
+}
+.btn-secondary:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+
+/* Legacy compat aliases used inline */
+.btn-cyan   { background: transparent; color: var(--violet); border: 1px solid var(--border) !important; border-radius: var(--radius-btn); }
+.btn-cyan:hover:not(:disabled) { background: rgba(124,108,240,0.12); color: var(--violet); }
+.btn-gold   { background: transparent; color: var(--amber); border: 1px solid var(--border) !important; border-radius: var(--radius-btn); }
+.btn-gold:hover:not(:disabled) { background: var(--amber-bg); }
+.btn-amber  { background: transparent; color: var(--amber); border: 1px solid var(--border) !important; border-radius: var(--radius-btn); }
+.btn-amber:hover:not(:disabled) { background: var(--amber-bg); }
+.btn-deny   { font-family: var(--font-body); font-weight: 600; font-size: 12px; padding: 5px 12px; border-radius: var(--radius-btn); background: var(--red); color: #fff; border: none; cursor: pointer; transition: background 0.15s; }
+.btn-deny:hover:not(:disabled) { background: #c93b40; }
+.btn-deny:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------------------------------------------------------------------------
+   FORM INPUTS
+   --------------------------------------------------------------------------- */
+.compose-input {
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  color: var(--text); font-family: var(--font-body); font-size: 13px;
+  padding: 7px 11px; outline: none; resize: none;
+}
+.compose-input:focus { border-color: var(--violet); }
+.compose-input::placeholder { color: var(--text-dim); }
+
+.row-item {
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+  font-size: 13px; line-height: 1.5;
+}
+.row-item:last-child { border-bottom: none; }
+
+.error-txt { color: var(--red); font-family: var(--font-body); font-size: 12px; }
+.muted-txt { color: var(--text-dim); font-size: 12px; padding: 6px 0; }
+
+/* ---------------------------------------------------------------------------
+   DASHBOARD
+   --------------------------------------------------------------------------- */
 .dash-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 10px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px;
 }
-@media (max-width: 640px) {
-  .dash-grid { grid-template-columns: 1fr; }
-}
+@media (max-width: 640px) { .dash-grid { grid-template-columns: 1fr; } }
+
 .dash-section-label {
-  font-family: 'Rajdhani', sans-serif;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #004455;
-  margin-bottom: 5px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid #001a2a;
+  font-family: var(--font-body); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim);
+  margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 6px;
 }
 .dash-compact-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 0;
-  border-bottom: 1px solid rgba(0,34,51,0.7);
-  min-height: 28px;
+  display: flex; align-items: center; gap: 7px; padding: 7px 0;
+  border-bottom: 1px solid var(--border); min-height: 32px;
 }
 .dash-compact-row:last-child { border-bottom: none; }
 .dash-compact-title {
-  flex: 1;
-  font-size: 11px;
-  font-weight: 700;
-  color: #e0f4ff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
+  flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.dash-log-row {
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(0,34,51,0.7);
-}
+.dash-log-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .dash-log-row:last-child { border-bottom: none; }
-.muted-txt {
-  color: #003344; font-size: 10px;
-  font-family: 'Share Tech Mono', monospace;
-  padding: 4px 0;
-}
 
-/* -------------------------------------------------------------------------
+/* ---------------------------------------------------------------------------
    APPROVAL CARDS
-   ------------------------------------------------------------------------- */
-.apv-wrap {
-  padding: 10px;
+   --------------------------------------------------------------------------- */
+.apv-wrap { padding: 14px; }
+
+.apv-section-header {
+  font-family: var(--font-body); font-size: 13px; font-weight: 600;
+  color: var(--heading); margin: 0 0 10px;
+  display: flex; align-items: center; gap: 8px;
 }
+.apv-section-count {
+  font-size: 11px; font-weight: 500; color: var(--text-dim);
+  background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: var(--radius-pill); padding: 2px 8px;
+}
+.apv-section-divider {
+  border: none; border-top: 1px solid var(--border); margin: 16px 0 14px;
+}
+.apv-toggle-btn {
+  font-family: var(--font-body); font-size: 12px; font-weight: 500;
+  color: var(--text-dim); background: none; border: none; cursor: pointer;
+  padding: 0; margin-left: auto; transition: color 0.15s;
+}
+.apv-toggle-btn:hover { color: var(--text); }
+
 .apv-card {
-  background: #000D1A;
-  border: 1px solid #002233;
-  margin-bottom: 12px;
-  padding: 14px 16px;
-  transition: border-color 0.2s;
-  position: relative;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  margin-bottom: 10px; padding: 14px 16px;
+  transition: border-color 0.2s, box-shadow 0.2s;
   animation: fade-up 0.4s ease both;
 }
-.apv-card::before {
-  content: ''; position: absolute; top: -1px; left: -1px;
-  width: 5px; height: 5px;
-  border-top: 1px solid #FFAA00; border-left: 1px solid #FFAA00;
+.apv-card:hover {
+  border-color: rgba(124,108,240,0.3);
+  box-shadow: 0 0 0 1px rgba(124,108,240,0.1);
 }
-.apv-card::after {
-  content: ''; position: absolute; bottom: -1px; right: -1px;
-  width: 5px; height: 5px;
-  border-bottom: 1px solid #FFAA00; border-right: 1px solid #FFAA00;
+.apv-card.fyi {
+  border-color: rgba(255,255,255,0.05);
+  opacity: 0.85;
 }
-.apv-card:hover { border-color: rgba(255,170,0,0.3); }
-.apv-title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
+.apv-title-row { display: flex; align-items: flex-start; gap: 10px; }
 .apv-title {
-  flex: 1;
-  min-width: 0;
-  font-family: 'Rajdhani', sans-serif;
-  font-weight: 700;
-  font-size: 14px;
-  color: #e0f4ff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.3;
+  flex: 1; min-width: 0; font-family: var(--font-body); font-weight: 600;
+  font-size: 14px; color: var(--heading);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4;
 }
 .apv-expand-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: #003344;
-  font-size: 13px;
-  padding: 0 2px;
-  line-height: 1;
-  flex-shrink: 0;
+  background: none; border: none; cursor: pointer; color: var(--text-dim);
+  font-size: 12px; padding: 2px; line-height: 1; flex-shrink: 0;
   transition: color 0.15s;
-  margin-top: 1px;
 }
-.apv-expand-btn:hover { color: #00E5FF; }
+.apv-expand-btn:hover { color: var(--text); }
 .apv-summary {
-  font-size: 11px;
-  font-family: 'Share Tech Mono', monospace;
-  color: #006677;
-  margin-top: 6px;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-size: 12px; font-family: var(--font-body); color: var(--text-dim);
+  margin-top: 7px; line-height: 1.6;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.apv-summary.expanded {
-  display: block;
-  -webkit-line-clamp: unset;
-  overflow: visible;
-}
-.apv-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 7px;
-  flex-wrap: wrap;
-}
-.apv-age {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 9px;
-  color: #003344;
-}
-.apv-actions {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 10px;
-  flex-wrap: wrap;
-}
+.apv-summary.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.apv-meta { display: flex; align-items: center; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
+.apv-age { font-family: var(--font-body); font-size: 11px; color: var(--text-dim); }
+.apv-actions { display: flex; align-items: center; gap: 8px; margin-top: 11px; flex-wrap: wrap; }
 .apv-reply-input {
-  flex: 1;
-  min-width: 100px;
-  background: #010810;
-  border: 1px solid #002233;
-  color: #e0f4ff;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 10px;
-  padding: 4px 7px;
-  outline: none;
+  flex: 1; min-width: 100px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  color: var(--text); font-family: var(--font-body); font-size: 12px; padding: 5px 9px; outline: none;
 }
-.apv-reply-input:focus { border-color: rgba(0,229,255,0.4); }
-.apv-flash {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 9px;
-  margin-top: 5px;
-  letter-spacing: 0.06em;
-}
+.apv-reply-input:focus { border-color: var(--violet); }
+.apv-flash { font-size: 11px; margin-top: 6px; }
 .apv-empty {
-  padding: 24px 10px;
-  text-align: center;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 11px;
-  color: #003344;
-  letter-spacing: 0.08em;
+  padding: 28px 10px; text-align: center; font-size: 13px; color: var(--text-dim);
 }
 
-/* -------------------------------------------------------------------------
-   PRODUCTS TAB
-   ------------------------------------------------------------------------- */
-.prod-wrap {
-  padding: 10px 12px;
+/* ---------------------------------------------------------------------------
+   VAULT
+   --------------------------------------------------------------------------- */
+.vault-row {
+  display: flex; align-items: flex-start; padding: 10px 0;
+  border-bottom: 1px solid var(--border); gap: 8px;
 }
+.vault-row:last-child { border-bottom: none; }
+.vault-key-name {
+  font-family: var(--font-mono); font-size: 12px; color: var(--text); word-break: break-all;
+  flex: 1; min-width: 0;
+}
+.vault-masked {
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);
+  flex: 1; min-width: 0; word-break: break-all;
+}
+.vault-secret {
+  font-family: var(--font-mono); font-size: 11px; color: var(--green);
+  word-break: break-all; flex: 1; min-width: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   PRODUCTS
+   --------------------------------------------------------------------------- */
+.prod-wrap { padding: 14px 16px; }
 .prod-search {
-  width: 100%;
-  background: #010810;
-  border: 1px solid #002233;
-  color: #e0f4ff;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 11px;
-  padding: 7px 11px;
-  outline: none;
-  margin-bottom: 4px;
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  color: var(--text); font-family: var(--font-body); font-size: 13px;
+  padding: 8px 12px; outline: none; margin-bottom: 6px;
 }
-.prod-search:focus { border-color: rgba(0,229,255,0.4); }
-.prod-search::placeholder { color: #003344; }
+.prod-search:focus { border-color: var(--violet); }
+.prod-search::placeholder { color: var(--text-dim); }
 .prod-group-header {
-  font-family: 'Rajdhani', sans-serif;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  color: #004455;
-  text-transform: uppercase;
-  margin: 16px 0 6px;
-  border-bottom: 1px solid #001a2a;
-  padding-bottom: 3px;
+  font-family: var(--font-body); font-size: 11px; font-weight: 600;
+  letter-spacing: 0.06em; color: var(--text-dim); text-transform: uppercase;
+  margin: 18px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 }
 .prod-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 5px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 7px;
 }
-@media (max-width: 480px) {
-  .prod-tiles { grid-template-columns: 1fr 1fr; }
-}
+@media (max-width: 480px) { .prod-tiles { grid-template-columns: 1fr 1fr; } }
 .prod-tile {
-  display: block;
-  background: rgba(0,229,255,0.04);
-  border: 1px solid rgba(0,229,255,0.1);
-  color: #00E5FF;
-  font-family: 'Rajdhani', sans-serif;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-  padding: 8px 9px;
-  text-align: center;
+  display: block; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  color: var(--text); font-family: var(--font-body); font-size: 12px; font-weight: 500;
+  text-decoration: none; padding: 8px 10px; text-align: center;
   transition: background 0.15s, border-color 0.15s;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.prod-tile:hover {
-  background: rgba(0,229,255,0.15);
-  border-color: rgba(0,229,255,0.4);
-}
-.prod-tile.svc {
-  background: rgba(255,170,0,0.04);
-  border-color: rgba(255,170,0,0.1);
-  color: #FFAA00;
-}
-.prod-tile.svc:hover {
-  background: rgba(255,170,0,0.15);
-  border-color: rgba(255,170,0,0.4);
-}
+.prod-tile:hover { background: rgba(124,108,240,0.12); border-color: rgba(124,108,240,0.3); color: var(--violet); }
+.prod-tile.svc { color: var(--amber); }
+.prod-tile.svc:hover { background: var(--amber-bg); border-color: rgba(217,164,65,0.3); color: var(--amber); }
 
-/* -------------------------------------------------------------------------
-   FULL-TAB PANELS (Mail, Activity, Vault, Commands)
-   ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+   FULL-TAB PANELS
+   --------------------------------------------------------------------------- */
 .full-tab-panel {
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-height: 0;
+  padding: 14px; display: flex; flex-direction: column; gap: 0; min-height: 0;
 }
 `;
 
@@ -726,21 +582,21 @@ function useClock() {
   return clock;
 }
 
-function Dot({ color, pulse = false, size = 5 }) {
+function Dot({ color, pulse = false, size = 6 }) {
   return (
     <span
       className={`sdot${pulse ? " pulse" : ""}`}
-      style={{ width: size, height: size, background: color, boxShadow: `0 0 4px ${color}`, color }}
+      style={{ width: size, height: size, background: color }}
     />
   );
 }
 
-function Panel({ label, badge, badgeClass = "", cornerClass = "", className = "", style = {}, children, refreshing }) {
+function Panel({ label, badge, badgeClass = "", className = "", style = {}, children, refreshing }) {
   return (
-    <div className={`panel ${cornerClass} ${className}`} style={style}>
+    <div className={`panel ${className}`} style={style}>
       <div className="panel-header">
         <span className="panel-label">{label}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {refreshing && <span className="spinner" />}
           {badge && <span className={`panel-badge ${badgeClass}`}>{badge}</span>}
         </span>
@@ -785,15 +641,15 @@ function LoginOverlay({ onLogin, wrongKey }) {
   return (
     <div className="login-overlay">
       <form className="login-box" onSubmit={submit}>
-        <div style={{ fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 20, color: "#FFD700", letterSpacing: "0.1em" }}>
+        <div style={{ fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 22, color: "var(--violet)", letterSpacing: "0.04em", marginBottom: 4 }}>
           👑 KJ BRAIN COCKPIT
         </div>
-        <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#004455", marginTop: 6, letterSpacing: "0.1em" }}>
-          GATEWAY KEY REQUIRED
+        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, letterSpacing: "0.06em" }}>
+          Gateway key required
         </div>
         {wrongKey && (
-          <div style={{ marginTop: 10, color: "#FF2244", fontFamily: "'Share Tech Mono',monospace", fontSize: 10 }}>
-            WRONG KEY — TRY AGAIN
+          <div style={{ marginTop: 10, color: "var(--red)", fontSize: 12 }}>
+            Wrong key — try again
           </div>
         )}
         <input
@@ -804,49 +660,49 @@ function LoginOverlay({ onLogin, wrongKey }) {
           onChange={e => setVal(e.target.value)}
           autoFocus
         />
-        <button type="submit" className="login-btn">AUTHENTICATE</button>
+        <button type="submit" className="login-btn">Authenticate</button>
       </form>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Status strip — service health + counts
+// Status strip
 // ---------------------------------------------------------------------------
 function StatusStrip({ gwOk, waitingCount, errorCount }) {
   const services = [
-    { name: "GATEWAY",  up: gwOk === true,  down: gwOk === false },
-    { name: "BRAIN",    up: null,            down: null },
-    { name: "DISPATCH", up: null,            down: null },
-    { name: "SENDER",   up: null,            down: null },
+    { name: "Gateway",  up: gwOk === true,  down: gwOk === false },
+    { name: "Brain",    up: null,            down: null },
+    { name: "Dispatch", up: null,            down: null },
+    { name: "Sender",   up: null,            down: null },
   ];
   const dotColor = (s) => {
-    if (s.up === true)   return "#00FF88";
-    if (s.down === true) return "#FF2244";
-    return "#FFAA00";
+    if (s.up === true)   return "var(--green)";
+    if (s.down === true) return "var(--red)";
+    return "var(--amber)";
   };
   return (
     <div className="status-strip">
       {services.map((s, i) => (
         <div key={s.name} className="svc-pill">
-          <Dot color={dotColor(s)} size={5} pulse={s.up === true} />
+          <Dot color={dotColor(s)} size={6} pulse={s.up === true} />
           <span className="svc-name">{s.name}</span>
-          {i < services.length - 1 && <span style={{ width: 1, height: 10, background: "#001a2a", display: "inline-block", marginLeft: 6 }} />}
+          {i < services.length - 1 && <span className="strip-sep" />}
         </div>
       ))}
       <div className="strip-sep" />
       <div className="strip-stat">
-        <span className="strip-label">COST TODAY</span>
+        <span className="strip-label">Cost today</span>
         <span className="strip-val neutral">—</span>
       </div>
       <div className="strip-sep" />
       <div className="strip-stat">
-        <span className="strip-label">WAITING</span>
+        <span className="strip-label">Waiting</span>
         <span className={`strip-val ${waitingCount > 0 ? "amber" : "neutral"}`}>{waitingCount}</span>
       </div>
       <div className="strip-sep" />
       <div className="strip-stat">
-        <span className="strip-label">ERRORS</span>
+        <span className="strip-label">Errors</span>
         <span className={`strip-val ${errorCount > 0 ? "red" : "neutral"}`}>{errorCount}</span>
       </div>
     </div>
@@ -854,7 +710,7 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
 }
 
 // ---------------------------------------------------------------------------
-// Dashboard view — status strip + top 3 waiting + last 5 activity
+// Dashboard view
 // ---------------------------------------------------------------------------
 function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call }) {
   const [acting, setActing] = useState({});
@@ -871,20 +727,19 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
     if (status === 200) onRefreshWaiting();
   };
 
-  const levelColor = (l) => ({ error: "#FF2244", warn: "#FFAA00", info: "#00E5FF" }[l] ?? "#004455");
+  const levelColor = (l) => ({ error: "var(--red)", warn: "var(--amber)", info: "var(--violet)" }[l] ?? "var(--text-dim)");
 
   return (
     <div>
       <StatusStrip gwOk={gwOk} waitingCount={waitingItems.length} errorCount={errorCount} />
       <div className="dash-grid">
-        {/* Top 3 Waiting */}
         <div>
           <div className="dash-section-label">
-            Waiting On You {waitingLoading && <span className="spinner" />}
+            Waiting on you {waitingLoading && <span className="spinner" />}
           </div>
           {waitingErr && <div className="error-txt">{waitingErr}</div>}
           {topWaiting.length === 0 && !waitingLoading && !waitingErr && (
-            <div className="muted-txt">nothing waiting</div>
+            <div className="muted-txt">Nothing waiting</div>
           )}
           {topWaiting.map((item) => {
             const title = item.title ?? item.id ?? "";
@@ -897,24 +752,24 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
                   <span className="dash-compact-title" title={title}>{title}</span>
                   {isApprove ? (
                     <>
-                      <button className="btn-sm btn-green" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                      <button className="btn-sm btn-green" disabled={busy}
                         onClick={() => respond(title, "approve")}>
                         {busy ? "…" : "✓"}
                       </button>
-                      <button className="btn-deny" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                      <button className="btn-sm btn-deny" disabled={busy}
                         onClick={() => respond(title, "deny")}>
                         {busy ? "…" : "✗"}
                       </button>
                     </>
                   ) : (
-                    <button className="btn-sm btn-cyan" style={{ padding: "2px 7px", fontSize: 9 }} disabled={busy}
+                    <button className="btn-sm btn-primary" disabled={busy}
                       onClick={() => respond(title, "approve")}>
                       {busy ? "…" : "→"}
                     </button>
                   )}
                 </div>
                 {f && (
-                  <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: f.ok ? "#00FF88" : "#FF2244", paddingLeft: 2 }}>
+                  <div style={{ fontSize: 11, color: f.ok ? "var(--green)" : "var(--red)", paddingLeft: 2, marginTop: 2 }}>
                     {f.ok ? "✓ " : "✗ "}{f.msg}
                   </div>
                 )}
@@ -923,28 +778,27 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
           })}
         </div>
 
-        {/* Last 5 Activity */}
         <div>
           <div className="dash-section-label">
-            Recent Activity {logsLoading && <span className="spinner" />}
+            Recent activity {logsLoading && <span className="spinner" />}
           </div>
           {recentLogs.length === 0 && !logsLoading && (
-            <div className="muted-txt">no activity</div>
+            <div className="muted-txt">No activity</div>
           )}
           {recentLogs.map((l, i) => (
             <div className="dash-log-row" key={l.id ?? i}>
-              <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 3 }}>
                 {l.level && (
-                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: levelColor(l.level), letterSpacing: "0.08em" }}>
-                    [{l.level.toUpperCase()}]
+                  <span style={{ fontSize: 10, color: levelColor(l.level), fontWeight: 600 }}>
+                    {l.level.toUpperCase()}
                   </span>
                 )}
                 {l.project && <span className="tag">{l.project}</span>}
-                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", marginLeft: "auto" }}>
+                <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: "auto" }}>
                   {ago(l.timestamp ?? l.created_at)}
                 </span>
               </div>
-              <div style={{ fontSize: 10, color: "#7ab", fontFamily: "'Share Tech Mono',monospace", lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <div style={{ fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)", lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {l.content ?? l.summary ?? ""}
               </div>
             </div>
@@ -956,130 +810,158 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
 }
 
 // ---------------------------------------------------------------------------
-// Approvals view — rich expandable cards
+// Approval card — shared component
 // ---------------------------------------------------------------------------
-function ApprovalsView({ items, loading, onRefresh, err, call }) {
-  const [expanded, setExpanded] = useState({});
-  const [replyText, setReplyText] = useState({});
-  const [acting, setActing] = useState({});
-  const [flash, setFlash] = useState({});
+function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
+  const [expanded, setExpanded] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [acting, setActing] = useState(false);
+  const [flash, setFlash] = useState(null);
 
-  const toggleExpand = (id) => setExpanded(e => ({ ...e, [id]: !e[id] }));
+  const id = item.id ?? item.title ?? "";
+  const title = item.title ?? id;
+  const isApprove = item.type === "approve";
 
-  const respond = async (title, action, text) => {
-    setActing(a => ({ ...a, [title]: true }));
-    setFlash(f => ({ ...f, [title]: null }));
+  const respond = async (action, text) => {
+    setActing(true);
+    setFlash(null);
     const body = { title, action };
     if (text?.trim()) body.text = text.trim();
     const { status } = await call("POST", "/brain/respond", body).catch(() => ({ status: 0 }));
-    setActing(a => ({ ...a, [title]: false }));
+    setActing(false);
     if (status === 200) {
-      setFlash(f => ({ ...f, [title]: { ok: true, msg: `${action} sent` } }));
-      setReplyText(r => ({ ...r, [title]: "" }));
+      setFlash({ ok: true, msg: `${action} sent` });
+      setReplyText("");
       onRefresh();
     } else {
-      setFlash(f => ({ ...f, [title]: { ok: false, msg: `HTTP ${status}` } }));
+      setFlash({ ok: false, msg: `HTTP ${status}` });
     }
   };
 
   return (
-    <div className="apv-wrap">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#004455", letterSpacing: "0.1em" }}>
-          {items.length} ITEM{items.length !== 1 ? "S" : ""} WAITING
-        </div>
-        <button className="btn-sm btn-cyan" onClick={onRefresh} disabled={loading}>
-          {loading ? <span className="spinner" /> : "↻ REFRESH"}
-        </button>
+    <div className={`apv-card${isFyiCard ? " fyi" : ""}`}>
+      <div className="apv-title-row">
+        <span className="apv-title" title={title}>{title}</span>
+        {item.summary && (
+          <button className="apv-expand-btn" onClick={() => setExpanded(e => !e)}>
+            {expanded ? "▲" : "▼"}
+          </button>
+        )}
       </div>
-      {err && <div className="error-txt" style={{ marginBottom: 8 }}>{err}</div>}
-      {!loading && !err && items.length === 0 && (
-        <div className="apv-empty">— INBOX ZERO —</div>
+      {item.summary && (
+        <div className={`apv-summary${expanded ? " expanded" : ""}`}>{item.summary}</div>
       )}
-      {items.map((item, i) => {
-        const id = item.id ?? item.title ?? String(i);
-        const title = item.title ?? id;
-        const isApprove = item.type === "approve";
-        const isExpanded = !!expanded[id];
-        const busy = acting[title];
-        const f = flash[title];
-        const ageStr = ago(item.created_at);
-
-        return (
-          <div className="apv-card" key={id}>
-            <div className="apv-title-row">
-              <span className="apv-title" title={title}>{title}</span>
-              {item.summary && (
-                <button className="apv-expand-btn" onClick={() => toggleExpand(id)} title={isExpanded ? "collapse" : "expand"}>
-                  {isExpanded ? "▲" : "▼"}
-                </button>
-              )}
-            </div>
-
-            {item.summary && (
-              <div className={`apv-summary${isExpanded ? " expanded" : ""}`}>
-                {item.summary}
-              </div>
-            )}
-
-            <div className="apv-meta">
-              {item.project && <span className="tag amber">{item.project}</span>}
-              <span className="apv-age">{ageStr}</span>
-              <span className="tag" style={{ background: "rgba(0,34,51,0.4)", color: "#005566" }}>
-                {item.type ?? "pending"}
-              </span>
-            </div>
-
-            <div className="apv-actions">
-              {isApprove ? (
-                <>
-                  <button className="btn-sm btn-green" disabled={busy}
-                    onClick={() => respond(title, "approve", "")}>
-                    {busy ? "…" : "✓ APPROVE"}
-                  </button>
-                  <button className="btn-deny" disabled={busy}
-                    onClick={() => respond(title, "deny", "")}>
-                    {busy ? "…" : "✗ DENY"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <input
-                    className="apv-reply-input"
-                    placeholder="reply…"
-                    value={replyText[title] ?? ""}
-                    onChange={e => setReplyText(r => ({ ...r, [title]: e.target.value }))}
-                  />
-                  <button className="btn-sm btn-cyan" disabled={busy || !replyText[title]?.trim()}
-                    onClick={() => respond(title, "answer", replyText[title])}>
-                    {busy ? "…" : "SEND"}
-                  </button>
-                  <button className="btn-sm btn-green" disabled={busy}
-                    onClick={() => respond(title, "approve", replyText[title])}>
-                    {busy ? "…" : "✓"}
-                  </button>
-                  <button className="btn-deny" disabled={busy}
-                    onClick={() => respond(title, "deny", "")}>
-                    {busy ? "…" : "✗"}
-                  </button>
-                </>
-              )}
-            </div>
-
-            {f && (
-              <div className="apv-flash" style={{ color: f.ok ? "#00FF88" : "#FF2244" }}>
-                {f.ok ? "✓ " : "✗ "}{f.msg}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      <div className="apv-meta">
+        {item.project && <span className="tag amber">{item.project}</span>}
+        <span className="apv-age">{ago(item.created_at)}</span>
+        <span className="tag dim">{item.type ?? "pending"}</span>
+      </div>
+      <div className="apv-actions">
+        {isApprove ? (
+          <>
+            <button className="btn-sm btn-green" disabled={acting}
+              onClick={() => respond("approve", "")}>
+              {acting ? "…" : "✓ Approve"}
+            </button>
+            <button className="btn-sm btn-deny" disabled={acting}
+              onClick={() => respond("deny", "")}>
+              {acting ? "…" : "✗ Deny"}
+            </button>
+          </>
+        ) : (
+          <>
+            <input
+              className="apv-reply-input"
+              placeholder="reply…"
+              value={replyText}
+              onChange={e => setReplyText(e.target.value)}
+            />
+            <button className="btn-sm btn-primary" disabled={acting || !replyText.trim()}
+              onClick={() => respond("answer", replyText)}>
+              {acting ? "…" : "Send"}
+            </button>
+            <button className="btn-sm btn-green" disabled={acting}
+              onClick={() => respond("approve", replyText)}>
+              {acting ? "…" : "✓"}
+            </button>
+            <button className="btn-sm btn-deny" disabled={acting}
+              onClick={() => respond("deny", "")}>
+              {acting ? "…" : "✗"}
+            </button>
+          </>
+        )}
+      </div>
+      {flash && (
+        <div className="apv-flash" style={{ color: flash.ok ? "var(--green)" : "var(--red)" }}>
+          {flash.ok ? "✓ " : "✗ "}{flash.msg}
+        </div>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Mail panel — /brain/cards
+// Approvals view — split sections
+// ---------------------------------------------------------------------------
+function ApprovalsView({ items, loading, onRefresh, err, call }) {
+  const [fyiOpen, setFyiOpen] = useState(false);
+
+  const decisionItems = items.filter(it => !isFyi(it.title));
+  const fyiItems      = items.filter(it =>  isFyi(it.title));
+
+  return (
+    <div className="apv-wrap">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+          {items.length} item{items.length !== 1 ? "s" : ""} waiting
+        </div>
+        <button className="btn-sm btn-secondary" onClick={onRefresh} disabled={loading}>
+          {loading ? <span className="spinner" /> : "↻ Refresh"}
+        </button>
+      </div>
+      {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
+
+      {/* Section 1 — Needs decision */}
+      <div>
+        <div className="apv-section-header">
+          ⛔ Needs your decision
+          <span className="apv-section-count">{decisionItems.length}</span>
+        </div>
+        {decisionItems.length === 0 && !loading && (
+          <div className="apv-empty" style={{ padding: "14px 0" }}>Nothing here</div>
+        )}
+        {decisionItems.map((item, i) => (
+          <ApvCard key={item.id ?? item.title ?? i} item={item} call={call} onRefresh={onRefresh} />
+        ))}
+      </div>
+
+      {/* Section 2 — FYI */}
+      <hr className="apv-section-divider" />
+      <div>
+        <div className="apv-section-header">
+          👀 FYI / acknowledge
+          <span className="apv-section-count">{fyiItems.length}</span>
+          <button className="apv-toggle-btn" onClick={() => setFyiOpen(o => !o)}>
+            {fyiOpen ? "▲ hide" : "▼ show"}
+          </button>
+        </div>
+        {fyiOpen && (
+          <>
+            {fyiItems.length === 0 && (
+              <div className="apv-empty" style={{ padding: "14px 0" }}>Nothing here</div>
+            )}
+            {fyiItems.map((item, i) => (
+              <ApvCard key={item.id ?? item.title ?? i} item={item} call={call} onRefresh={onRefresh} isFyiCard />
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mail panel
 // ---------------------------------------------------------------------------
 function MailPanel({ call }) {
   const [cards, setCards] = useState([]);
@@ -1101,31 +983,31 @@ function MailPanel({ call }) {
 
   return (
     <div className="full-tab-panel">
-      <Panel label="Mail · Brain Cards" badge="30S" badgeClass="amber" cornerClass="amber-corners"
+      <Panel label="Mail · Brain Cards" badge="30s" badgeClass="amber"
         style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
-        <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-          <input className="compose-input" style={{ flex: 1, fontSize: 10, padding: "3px 6px" }}
-            placeholder="filter project…" value={proj} onChange={e => setProj(e.target.value)} />
-          <button className="btn-sm btn-cyan" onClick={load}>↻</button>
+        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          <input className="compose-input" style={{ flex: 1 }}
+            placeholder="Filter project…" value={proj} onChange={e => setProj(e.target.value)} />
+          <button className="btn-sm btn-secondary" onClick={load}>↻</button>
         </div>
         {err && <div className="error-txt">{err}</div>}
         {cards.map((c, i) => (
           <div className="row-item" key={c.id ?? i}>
-            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
-              {c.project && <span className="tag gold">{c.project}</span>}
+            <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4 }}>
+              {c.project && <span className="tag">{c.project}</span>}
               {c.status && <span className={`tag ${c.status === "open" ? "amber" : "green"}`}>{c.status}</span>}
-              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{ago(c.created_at)}</span>
+              <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: "auto" }}>{ago(c.created_at)}</span>
             </div>
-            <div style={{ fontWeight: 700, fontSize: 12, color: "#e0f4ff", lineHeight: 1.3 }}>{c.title}</div>
+            <div style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)", lineHeight: 1.4 }}>{c.title}</div>
             {c.content && (
-              <div style={{ fontSize: 10, color: "#006677", marginTop: 2, fontFamily: "'Share Tech Mono',monospace", whiteSpace: "pre-wrap", maxHeight: 40, overflow: "hidden" }}>
+              <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 3, fontFamily: "var(--font-mono)", maxHeight: 42, overflow: "hidden" }}>
                 {c.content}
               </div>
             )}
           </div>
         ))}
         {!loading && !err && cards.length === 0 && (
-          <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no cards</div>
+          <div className="muted-txt">No cards</div>
         )}
       </Panel>
     </div>
@@ -1133,37 +1015,37 @@ function MailPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
-// Activity panel — /brain/logs (receives lifted state)
+// Activity panel
 // ---------------------------------------------------------------------------
 function ActivityPanel({ logs, loading, onRefresh, err }) {
-  const levelColor = (l) => ({ error: "#FF2244", warn: "#FFAA00", info: "#00E5FF" }[l] ?? "#004455");
+  const levelColor = (l) => ({ error: "var(--red)", warn: "var(--amber)", info: "var(--violet)" }[l] ?? "var(--text-dim)");
   return (
     <div className="full-tab-panel">
-      <Panel label="Activity · Brain Logs" badge="30S" badgeClass="amber" cornerClass="amber-corners"
+      <Panel label="Activity · Brain Logs" badge="30s" badgeClass="amber"
         style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-          <button className="btn-sm btn-cyan" onClick={onRefresh}>↻</button>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+          <button className="btn-sm btn-secondary" onClick={onRefresh}>↻ Refresh</button>
         </div>
         {err && <div className="error-txt">{err}</div>}
         {logs.map((l, i) => (
           <div className="row-item" key={l.id ?? i}>
-            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 3 }}>
               {l.level && (
-                <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: levelColor(l.level), letterSpacing: "0.08em" }}>
-                  [{l.level.toUpperCase()}]
+                <span style={{ fontSize: 10, color: levelColor(l.level), fontWeight: 600 }}>
+                  {l.level.toUpperCase()}
                 </span>
               )}
               {l.project && <span className="tag">{l.project}</span>}
-              {l.source && <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344" }}>{l.source}</span>}
-              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", marginLeft: "auto" }}>{ago(l.timestamp ?? l.created_at)}</span>
+              {l.source && <span style={{ fontSize: 11, color: "var(--text-dim)" }}>{l.source}</span>}
+              <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: "auto" }}>{ago(l.timestamp ?? l.created_at)}</span>
             </div>
-            <div style={{ fontSize: 10, color: "#7ab", fontFamily: "'Share Tech Mono',monospace", lineHeight: 1.4, whiteSpace: "pre-wrap", maxHeight: 36, overflow: "hidden" }}>
+            <div style={{ fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)", lineHeight: 1.4, whiteSpace: "pre-wrap", maxHeight: 38, overflow: "hidden" }}>
               {l.content ?? l.summary ?? ""}
             </div>
           </div>
         ))}
         {!loading && !err && logs.length === 0 && (
-          <div style={{ color: "#003344", fontSize: 10, fontFamily: "'Share Tech Mono',monospace" }}>no logs</div>
+          <div className="muted-txt">No logs</div>
         )}
       </Panel>
     </div>
@@ -1171,37 +1053,87 @@ function ActivityPanel({ logs, loading, onRefresh, err }) {
 }
 
 // ---------------------------------------------------------------------------
-// Vault panel — gateway-backed reveal + add
+// Vault panel — full browser
 // ---------------------------------------------------------------------------
 function VaultPanel({ call }) {
+  // Project list state
+  const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsErr, setProjectsErr] = useState(null);
+  const [summary, setSummary] = useState({});
+
+  // Selected project + its secrets
+  const [selectedProject, setSelectedProject] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [secrets, setSecrets] = useState({});  // { KEY: { masked_value, service, description } }
+  const [secretsLoading, setSecretsLoading] = useState(false);
+  const [secretsErr, setSecretsErr] = useState(null);
+  const [keyFilter, setKeyFilter] = useState("");
+
+  // Reveal state per key
   const [revealed, setRevealed] = useState({});
   const [revealing, setRevealing] = useState({});
   const [revealErr, setRevealErr] = useState({});
+
+  // Add form
   const [showAdd, setShowAdd] = useState(false);
   const [addForm, setAddForm] = useState({ project: "", service: "", key: "", value: "" });
   const [addState, setAddState] = useState(null);
 
-  const kstr = (p, k) => `${p}/${k}`;
+  // Load project list on mount
+  useEffect(() => {
+    setProjectsLoading(true);
+    setProjectsErr(null);
+    call("GET", "/brain/vault")
+      .then(({ status, data }) => {
+        setProjectsLoading(false);
+        if (status === 200 && data) {
+          setProjects(data.projects ?? []);
+          setSummary(data.summary ?? {});
+        } else {
+          setProjectsErr(`HTTP ${status}`);
+        }
+      })
+      .catch(() => { setProjectsLoading(false); setProjectsErr("Network error"); });
+  }, [call]);
 
-  const reveal = async (project, key) => {
-    const id = kstr(project, key);
-    setRevealing(r => ({ ...r, [id]: true }));
-    setRevealErr(e => ({ ...e, [id]: null }));
-    const { status, data } = await call("GET", `/brain/vault/${encodeURIComponent(project)}/${encodeURIComponent(key)}/reveal`).catch(() => ({ status: 0, data: null }));
-    setRevealing(r => ({ ...r, [id]: false }));
+  // Load secrets when project selected
+  useEffect(() => {
+    if (!selectedProject) return;
+    setSecretsLoading(true);
+    setSecretsErr(null);
+    setSecrets({});
+    setKeyFilter("");
+    setRevealed({});
+    call("GET", `/brain/vault/${encodeURIComponent(selectedProject)}`)
+      .then(({ status, data }) => {
+        setSecretsLoading(false);
+        if (status === 200 && data) {
+          setSecrets(data.secrets ?? {});
+        } else {
+          setSecretsErr(`HTTP ${status}`);
+        }
+      })
+      .catch(() => { setSecretsLoading(false); setSecretsErr("Network error"); });
+  }, [call, selectedProject]);
+
+  const revealKey = async (key) => {
+    setRevealing(r => ({ ...r, [key]: true }));
+    setRevealErr(e => ({ ...e, [key]: null }));
+    const { status, data } = await call(
+      "GET",
+      `/brain/vault/${encodeURIComponent(selectedProject)}/${encodeURIComponent(key)}/reveal`
+    ).catch(() => ({ status: 0, data: null }));
+    setRevealing(r => ({ ...r, [key]: false }));
     if (status === 200 && data?.value !== undefined) {
-      setRevealed(r => ({ ...r, [id]: { value: data.value, visible: true } }));
+      setRevealed(r => ({ ...r, [key]: { value: data.value, visible: true } }));
     } else {
-      setRevealErr(e => ({ ...e, [id]: `HTTP ${status}` }));
+      setRevealErr(e => ({ ...e, [key]: `HTTP ${status}` }));
     }
   };
 
-  const hide = (project, key) => {
-    const id = kstr(project, key);
-    setRevealed(r => ({ ...r, [id]: { ...r[id], visible: false } }));
-  };
-
-  const copy = (val) => navigator.clipboard?.writeText(val).catch(() => {});
+  const hideKey = (key) => setRevealed(r => ({ ...r, [key]: { ...r[key], visible: false } }));
+  const copyKey = (val) => navigator.clipboard?.writeText(val).catch(() => {});
 
   const addVault = async (e) => {
     e.preventDefault();
@@ -1216,71 +1148,158 @@ function VaultPanel({ call }) {
     }
   };
 
+  const filteredProjects = projects.filter(p =>
+    !projectFilter || p.toLowerCase().includes(projectFilter.toLowerCase())
+  );
+
+  const secretKeys = Object.keys(secrets).filter(k =>
+    !keyFilter || k.toLowerCase().includes(keyFilter.toLowerCase())
+  );
+
   return (
-    <div className="full-tab-panel">
-      <Panel label="Vault · Keys" badge="GATEWAY" badgeClass="gold" cornerClass="gold-corners"
-        style={{ flex: 1, minHeight: 0 }}>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}>
-          <button className="btn-sm btn-gold" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
-            {showAdd ? "CANCEL" : "+ ADD"}
+    <div className="full-tab-panel" style={{ gap: 14 }}>
+      {/* Project selector */}
+      <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+          <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)" }}>
+            Vault — Project Browser
+          </span>
+          {projectsLoading && <span className="spinner" />}
+        </div>
+        {projectsErr && <div className="error-txt" style={{ marginBottom: 8 }}>{projectsErr}</div>}
+        <input
+          className="compose-input"
+          style={{ marginBottom: 10 }}
+          placeholder="Search projects…"
+          value={projectFilter}
+          onChange={e => setProjectFilter(e.target.value)}
+        />
+        {!projectsLoading && !projectsErr && projects.length === 0 && (
+          <div className="muted-txt">No projects found</div>
+        )}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+          {filteredProjects.map(p => {
+            const count = summary[p]?.key_count ?? "?";
+            const isSelected = selectedProject === p;
+            return (
+              <button
+                key={p}
+                onClick={() => setSelectedProject(p)}
+                style={{
+                  background: isSelected ? "rgba(124,108,240,0.15)" : "var(--panel-2)",
+                  border: `1px solid ${isSelected ? "var(--violet)" : "var(--border)"}`,
+                  borderRadius: "var(--radius-btn)",
+                  color: isSelected ? "var(--violet)" : "var(--text)",
+                  padding: "7px 10px",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  fontFamily: "var(--font-body)",
+                  fontSize: 12,
+                  fontWeight: isSelected ? 600 : 400,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 6,
+                  transition: "all 0.15s",
+                }}
+              >
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p}</span>
+                <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Key list for selected project */}
+      {selectedProject && (
+        <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+            <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)" }}>
+              {selectedProject}
+              <span style={{ marginLeft: 8, fontSize: 11, color: "var(--text-dim)" }}>{secretKeys.length} key{secretKeys.length !== 1 ? "s" : ""}</span>
+            </span>
+            {secretsLoading && <span className="spinner" />}
+          </div>
+          {secretsErr && <div className="error-txt" style={{ marginBottom: 8 }}>{secretsErr}</div>}
+          <input
+            className="compose-input"
+            style={{ marginBottom: 10 }}
+            placeholder="Filter keys…"
+            value={keyFilter}
+            onChange={e => setKeyFilter(e.target.value)}
+          />
+          {!secretsLoading && !secretsErr && secretKeys.length === 0 && (
+            <div className="muted-txt">No keys found</div>
+          )}
+          {secretKeys.map(key => {
+            const meta = secrets[key] ?? {};
+            const rev = revealed[key];
+            const busy = revealing[key];
+            const err = revealErr[key];
+            return (
+              <div key={key} className="vault-row" style={{ flexDirection: "column", gap: 5 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span className="vault-key-name">{key}</span>
+                    {meta.service && (
+                      <span style={{ marginLeft: 8, fontSize: 11, color: "var(--text-dim)" }}>{meta.service}</span>
+                    )}
+                  </div>
+                  <span className="vault-masked" style={{ flex: "none", maxWidth: 160 }}>{meta.masked_value ?? "••••••"}</span>
+                  {!rev?.visible && (
+                    <button className="btn-sm btn-secondary" onClick={() => revealKey(key)} disabled={busy}>
+                      {busy ? <span className="spinner" /> : "Reveal"}
+                    </button>
+                  )}
+                </div>
+                {rev?.visible && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", flexWrap: "wrap" }}>
+                    <span className="vault-secret">{rev.value}</span>
+                    <button className="btn-sm btn-green" style={{ flexShrink: 0 }} onClick={() => copyKey(rev.value)}>Copy</button>
+                    <button className="btn-sm btn-secondary" style={{ flexShrink: 0 }} onClick={() => hideKey(key)}>Hide</button>
+                  </div>
+                )}
+                {err && <div className="error-txt" style={{ fontSize: 11 }}>{err}</div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add-to-vault form */}
+      <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: showAdd ? 12 : 0 }}>
+          <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)" }}>Add to Vault</span>
+          <button className="btn-sm btn-secondary" onClick={() => { setShowAdd(s => !s); setAddState(null); }}>
+            {showAdd ? "Cancel" : "+ Add"}
           </button>
         </div>
         {showAdd && (
-          <form onSubmit={addVault} style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4, borderBottom: "1px solid #002233", paddingBottom: 8 }}>
+          <form onSubmit={addVault} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {["project", "service", "key"].map(f => (
               <input key={f} className="compose-input" placeholder={f} value={addForm[f]}
                 onChange={e => setAddForm(a => ({ ...a, [f]: e.target.value }))} />
             ))}
             <input className="compose-input" type="password" placeholder="value"
               value={addForm.value} onChange={e => setAddForm(a => ({ ...a, value: e.target.value }))} />
-            <button type="submit" className="btn-sm btn-gold" disabled={addState === "loading"}>
-              {addState === "loading" ? "…" : "SAVE TO VAULT"}
+            <button type="submit" className="btn-sm btn-primary" disabled={addState === "loading"}>
+              {addState === "loading" ? "Saving…" : "Save to Vault"}
             </button>
             {addState && addState !== "loading" && (
-              <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: addState.ok ? "#00FF88" : "#FF2244" }}>
+              <div style={{ fontSize: 12, color: addState.ok ? "var(--green)" : "var(--red)" }}>
                 {addState.ok ? "✓ " : "✗ "}{addState.msg}
               </div>
             )}
           </form>
         )}
-        {VAULT_KEYS.map(({ project, key }) => {
-          const id = kstr(project, key);
-          const rev = revealed[id];
-          const busy = revealing[id];
-          const err = revealErr[id];
-          return (
-            <div className="vault-row" key={id} style={{ flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-                <div>
-                  <span className="tag gold">{project}</span>
-                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#7ab" }}>{key}</span>
-                </div>
-                {!rev?.visible && (
-                  <button className="btn-sm btn-gold" style={{ fontSize: 8 }} onClick={() => reveal(project, key)} disabled={busy}>
-                    {busy ? <span className="spinner" /> : "REVEAL"}
-                  </button>
-                )}
-              </div>
-              {rev?.visible && (
-                <div style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", flexWrap: "wrap" }}>
-                  <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 9, color: "#00FF88", wordBreak: "break-all", flex: 1 }}>
-                    {rev.value}
-                  </span>
-                  <button className="btn-sm btn-green" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => copy(rev.value)}>COPY</button>
-                  <button className="btn-sm btn-cyan" style={{ fontSize: 7, padding: "1px 5px" }} onClick={() => hide(project, key)}>HIDE</button>
-                </div>
-              )}
-              {err && <div className="error-txt" style={{ fontSize: 9 }}>{err}</div>}
-            </div>
-          );
-        })}
-      </Panel>
+      </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Products view — grouped tiles + search
+// Products view
 // ---------------------------------------------------------------------------
 function ProductsView() {
   const [query, setQuery] = useState("");
@@ -1320,7 +1339,7 @@ function ProductsView() {
       {renderGroup("Render Services (APIs & Backends)", svcTiles, true)}
       {q && Object.values(PRODUCT_REGISTRY).every(t => t.filter(([l, u]) => l.toLowerCase().includes(q) || u.toLowerCase().includes(q)).length === 0) &&
         svcTiles.filter(([l, u]) => l.toLowerCase().includes(q) || u.toLowerCase().includes(q)).length === 0 && (
-        <div className="muted-txt" style={{ padding: "16px 0", textAlign: "center" }}>no results for "{query}"</div>
+        <div className="muted-txt" style={{ padding: "16px 0", textAlign: "center" }}>No results for "{query}"</div>
       )}
     </div>
   );
@@ -1352,21 +1371,21 @@ function QuickCommandsPanel({ call }) {
 
   return (
     <div className="full-tab-panel">
-      <Panel label="Quick Commands" badge="CMDS" badgeClass="amber" cornerClass="amber-corners"
+      <Panel label="Quick Commands" badge="CMDS" badgeClass="amber"
         style={{ flex: 1, minHeight: 0 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {QUICK_COMMANDS.map((cmd) => (
             <div key={cmd.label}>
               <button
-                className="btn-sm btn-amber"
-                style={{ width: "100%", textAlign: "left", letterSpacing: "0.1em", fontSize: 9 }}
+                className="btn-sm btn-secondary"
+                style={{ width: "100%", textAlign: "left" }}
                 disabled={sending[cmd.label]}
                 onClick={() => send(cmd)}
               >
                 {sending[cmd.label] ? "…" : cmd.label}
               </button>
               {flash[cmd.label] && (
-                <div style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: flash[cmd.label].ok ? "#00FF88" : "#FF2244", marginTop: 2, paddingLeft: 2 }}>
+                <div style={{ fontSize: 11, color: flash[cmd.label].ok ? "var(--green)" : "var(--red)", marginTop: 4, paddingLeft: 2 }}>
                   {flash[cmd.label].ok ? "✓ " : "✗ "}{flash[cmd.label].msg}
                 </div>
               )}
@@ -1390,17 +1409,14 @@ export default function KJCockpit() {
   const [gwOk, setGwOk]         = useState(null);
   const [activeTab, setActiveTab] = useState("Dashboard");
 
-  // Lifted waiting state — shared across tabs
   const [waitingItems, setWaitingItems]     = useState([]);
   const [waitingLoading, setWaitingLoading] = useState(false);
   const [waitingErr, setWaitingErr]         = useState(null);
 
-  // Lifted logs state — shared across tabs
   const [logs, setLogs]           = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsErr, setLogsErr]     = useState(null);
 
-  // Inject CSS once
   useEffect(() => {
     if (styleInjected.current) return;
     styleInjected.current = true;
@@ -1409,7 +1425,6 @@ export default function KJCockpit() {
     document.head.appendChild(s);
   }, []);
 
-  // Build call wrapper — catches 401 globally
   const rawCall = useApi(gwKey);
   const call = useCallback(async (method, path, body) => {
     const result = await rawCall(method, path, body);
@@ -1421,7 +1436,6 @@ export default function KJCockpit() {
     return result;
   }, [rawCall]);
 
-  // Check gateway health when key is set
   useEffect(() => {
     if (!gwKey) { setGwOk(null); return; }
     fetch(`${GW_BASE}/health`)
@@ -1430,7 +1444,6 @@ export default function KJCockpit() {
       .catch(() => setGwOk(false));
   }, [gwKey]);
 
-  // Load waiting items
   const loadWaiting = useCallback(async () => {
     if (!gwKey) return;
     setWaitingLoading(true); setWaitingErr(null);
@@ -1444,7 +1457,6 @@ export default function KJCockpit() {
     }
   }, [call, gwKey]);
 
-  // Load logs
   const loadLogs = useCallback(async () => {
     if (!gwKey) return;
     setLogsLoading(true); setLogsErr(null);
@@ -1454,21 +1466,18 @@ export default function KJCockpit() {
     else setLogsErr(`HTTP ${status}`);
   }, [call, gwKey]);
 
-  // Initial load on key set
   useEffect(() => {
     if (!gwKey) return;
     loadWaiting();
     loadLogs();
   }, [gwKey, loadWaiting, loadLogs]);
 
-  // Poll waiting 30s
   useEffect(() => {
     if (!gwKey) return;
     const id = setInterval(loadWaiting, 30000);
     return () => clearInterval(id);
   }, [gwKey, loadWaiting]);
 
-  // Poll logs 30s
   useEffect(() => {
     if (!gwKey) return;
     const id = setInterval(loadLogs, 30000);
@@ -1487,52 +1496,49 @@ export default function KJCockpit() {
     setWrongKey(false);
   };
 
-  const gwStatusColor = gwOk === true ? "#00FF88" : gwOk === false ? "#FF2244" : "#FFAA00";
-  const approvalsBadge = waitingItems.length > 0 ? `Approvals (${waitingItems.length})` : "Approvals";
+  const gwStatusColor = gwOk === true ? "var(--green)" : gwOk === false ? "var(--red)" : "var(--amber)";
+  const gwStatusText  = gwOk === true ? "Online" : gwOk === false ? "Offline" : "Checking";
+  const decisionCount = waitingItems.filter(it => !isFyi(it.title)).length;
+  const approvalsBadge = decisionCount > 0 ? `Approvals (${decisionCount})` : "Approvals";
 
   return (
     <div className="kjle-root">
-      <div className="scanlines" />
-
-      {/* LOGIN */}
       {!gwKey && <LoginOverlay onLogin={handleLogin} wrongKey={wrongKey} />}
 
       {/* TOP BAR */}
       <div className="topbar">
         <div className="topbar-inner">
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>👑</span>
-              <span style={{ fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 20, color: "#FFD700", letterSpacing: "0.1em", lineHeight: 1 }}>
-                BRAIN COCKPIT
-              </span>
-              <span style={{ width: 1, height: 12, background: "#002233", margin: "0 3px" }} />
-              <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 10, color: "#004455", letterSpacing: "0.08em", lineHeight: 1 }}>
-                KJ EMPIRE · AI-GW v1.2
-              </span>
-            </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 18, lineHeight: 1 }}>👑</span>
+            <span style={{ fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 18, color: "var(--heading)", letterSpacing: "0.02em", lineHeight: 1 }}>
+              Brain Cockpit
+            </span>
+            <span style={{ width: 1, height: 14, background: "var(--border)", margin: "0 4px" }} />
+            <span style={{ fontSize: 12, color: "var(--text-dim)", letterSpacing: "0.04em" }}>
+              KJ Empire
+            </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <Dot color={gwStatusColor} pulse size={6} />
-              <span style={{ fontFamily: "'Rajdhani',sans-serif", fontWeight: 700, fontSize: 10, color: gwStatusColor, letterSpacing: "0.14em" }}>
-                GW {gwOk === true ? "ONLINE" : gwOk === false ? "OFFLINE" : "CHECKING"}
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Dot color={gwStatusColor} pulse={gwOk === true} size={7} />
+              <span style={{ fontSize: 12, fontWeight: 600, color: gwStatusColor }}>
+                GW {gwStatusText}
               </span>
             </div>
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 13, color: "rgba(0,229,255,0.7)", letterSpacing: "0.06em" }}>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-dim)", letterSpacing: "0.06em" }}>
               {clock}
             </span>
             {gwKey && (
               <button
                 onClick={logout}
-                style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", background: "none", border: "1px solid #002233", padding: "2px 7px", cursor: "pointer", letterSpacing: "0.1em" }}
+                className="btn-sm btn-secondary"
+                style={{ fontSize: 11 }}
               >
-                LOGOUT
+                Logout
               </button>
             )}
           </div>
         </div>
-        <div className="gold-rule" />
       </div>
 
       {/* TAB BAR */}
@@ -1591,16 +1597,14 @@ export default function KJCockpit() {
 
       {/* BOTTOM BAR */}
       <div className="bbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <Dot color="#00FF88" size={4} />
-            <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#00FF88", letterSpacing: "0.08em" }}>
-              kj-ai-gateway.onrender.com
-            </span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Dot color="var(--green)" size={5} />
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-dim)" }}>
+            kj-ai-gateway.onrender.com
+          </span>
         </div>
-        <span style={{ fontFamily: "'Share Tech Mono',monospace", fontSize: 8, color: "#003344", letterSpacing: "0.08em" }}>
-          BRAIN COCKPIT · SC-KJEMCP · {new Date().toISOString().slice(0, 10)}
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-dim)" }}>
+          Brain Cockpit · SC-KJEMCP · {new Date().toISOString().slice(0, 10)}
         </span>
       </div>
     </div>
