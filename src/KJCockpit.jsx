@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
 // ---------------------------------------------------------------------------
 // Config — no secrets in source
@@ -107,7 +107,7 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Help"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "Help"];
 
 // FYI heuristic patterns for approvals split
 const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
@@ -857,6 +857,126 @@ html, body { background: var(--bg); height: 100%; font-family: var(--font-body);
   font-size: 13px;
   color: var(--text-dim);
   line-height: 1.7;
+}
+
+/* ---------------------------------------------------------------------------
+   LIBRARY TAB
+   --------------------------------------------------------------------------- */
+.lib-wrap { padding: 14px 16px; }
+.lib-mode-toggle {
+  display: flex; gap: 6px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;
+}
+.lib-mode-btn {
+  font-family: var(--font-body); font-size: 12px; font-weight: 600;
+  padding: 5px 14px; border-radius: var(--radius-btn);
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text-dim); cursor: pointer; transition: all 0.15s;
+}
+.lib-mode-btn.active { background: rgba(124,108,240,0.15); border-color: var(--violet); color: var(--violet); }
+.lib-mode-btn:hover:not(.active) { background: var(--panel-2); color: var(--text); }
+
+.lib-controls {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;
+}
+.lib-search {
+  flex: 1; min-width: 160px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn); color: var(--text);
+  font-family: var(--font-body); font-size: 13px;
+  padding: 7px 11px; outline: none;
+}
+.lib-search:focus { border-color: var(--violet); }
+.lib-search::placeholder { color: var(--text-dim); }
+
+.lib-select {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-btn); color: var(--text);
+  font-family: var(--font-body); font-size: 12px;
+  padding: 6px 10px; outline: none; cursor: pointer;
+}
+.lib-select:focus { border-color: var(--violet); }
+option { background: var(--bg); }
+
+.lib-count-row { font-size: 11px; color: var(--text-dim); margin-bottom: 10px; }
+
+.lib-card-row {
+  padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer;
+  transition: background 0.1s; border-radius: 2px;
+}
+.lib-card-row:last-child { border-bottom: none; }
+.lib-card-row:hover { background: rgba(124,108,240,0.04); }
+.lib-card-title {
+  font-family: var(--font-body); font-weight: 600; font-size: 13px;
+  color: var(--heading); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; margin-bottom: 4px;
+}
+.lib-card-meta {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 5px; flex-wrap: wrap;
+}
+.lib-card-preview {
+  font-size: 12px; color: var(--text-dim); font-family: var(--font-mono);
+  line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lib-card-expanded {
+  margin-top: 10px; padding: 12px 14px;
+  background: var(--panel-2); border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+}
+.lib-card-full-content {
+  font-size: 12px; color: var(--text-dim); font-family: var(--font-mono);
+  white-space: pre-wrap; line-height: 1.6; word-break: break-word;
+  max-height: 360px; overflow-y: auto;
+}
+.lib-card-ts {
+  font-size: 11px; color: var(--text-dim); margin-top: 8px;
+  font-family: var(--font-mono);
+}
+.lib-logs-section { margin-top: 12px; }
+.lib-logs-title {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px;
+}
+.lib-log-row {
+  padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.lib-log-row:last-child { border-bottom: none; }
+
+.lib-board-legend {
+  font-size: 11px; color: var(--text-dim); margin-bottom: 12px; font-style: italic;
+}
+.lib-board-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;
+}
+@media (max-width: 600px) { .lib-board-grid { grid-template-columns: 1fr; } }
+.lib-board-card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-card); padding: 14px 16px; cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  animation: fade-up 0.4s ease both;
+}
+.lib-board-card:hover {
+  border-color: rgba(124,108,240,0.3);
+  box-shadow: 0 0 0 1px rgba(124,108,240,0.1);
+}
+.lib-board-proj {
+  font-family: var(--font-body); font-size: 11px; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--violet);
+  margin-bottom: 5px;
+}
+.lib-board-title {
+  font-family: var(--font-body); font-size: 13px; font-weight: 600;
+  color: var(--heading); line-height: 1.4; margin-bottom: 5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lib-board-status {
+  font-size: 12px; color: var(--text-dim); font-family: var(--font-mono);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; line-height: 1.5;
+}
+.lib-board-expanded {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
 }
 `;
 
@@ -1858,6 +1978,253 @@ function TourOverlay({ step, steps, onNext, onBack, onSkip, onTabChange }) {
 }
 
 // ---------------------------------------------------------------------------
+// Library tab helpers
+// ---------------------------------------------------------------------------
+const TYPE_OPTIONS = ["All", "Sessions", "Standups", "Build states", "Handoffs", "Reports", "Vault", "Other"];
+
+function inferCardType(title) {
+  const t = (title ?? "").toUpperCase();
+  if (t.startsWith("SESSION")) return "Sessions";
+  if (t.startsWith("STANDUP")) return "Standups";
+  if (t.includes("BUILD_STATE") || t.includes("BUILD STATE")) return "Build states";
+  if (t.startsWith("HANDOFF")) return "Handoffs";
+  if (t.startsWith("REPORT")) return "Reports";
+  if (t.includes("VAULT KEY") || t.startsWith("VAULT")) return "Vault";
+  return "Other";
+}
+
+function extractStatusLine(content) {
+  if (!content) return "";
+  const lines = content.split("\n").map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    if (/^(STATUS|NEXT|WORKING ON|DONE|IN PROGRESS|TASK)/i.test(line)) return line;
+  }
+  return lines[0] ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// Library tab
+// ---------------------------------------------------------------------------
+function LibraryTab({ call }) {
+  const [mode, setMode] = useState("cards");
+
+  const [cards, setCards] = useState([]);
+  const [cardsLoading, setCardsLoading] = useState(false);
+  const [cardsErr, setCardsErr] = useState(null);
+
+  const [logs, setLogs] = useState([]);
+
+  const [search, setSearch] = useState("");
+  const [projectFilter, setProjectFilter] = useState("All");
+  const [typeFilter, setTypeFilter] = useState("All");
+  const [expanded, setExpanded] = useState(null);
+
+  const fetchLogs = useCallback(async () => {
+    const { status, data } = await call("GET", "/brain/logs?limit=200").catch(() => ({ status: 0, data: null }));
+    if (status === 200) setLogs(Array.isArray(data) ? data : (data?.logs ?? []));
+  }, [call]);
+
+  const fetchCards = useCallback(async () => {
+    setCardsLoading(true); setCardsErr(null);
+    const { status, data } = await call("GET", "/brain/cards?limit=500").catch(() => ({ status: 0, data: null }));
+    setCardsLoading(false);
+    if (status === 200) {
+      const arr = Array.isArray(data) ? data : (data?.cards ?? []);
+      arr.sort((a, b) => new Date(b.updated_at ?? b.saved_at ?? 0) - new Date(a.updated_at ?? a.saved_at ?? 0));
+      setCards(arr);
+    } else {
+      setCardsErr(`HTTP ${status}`);
+    }
+  }, [call]);
+
+  useEffect(() => {
+    fetchCards();
+    fetchLogs();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleRefresh = () => {
+    setExpanded(null);
+    fetchCards();
+    fetchLogs();
+  };
+
+  const projectOptions = useMemo(() => {
+    const counts = {};
+    for (const c of cards) {
+      const p = c.project ?? "—";
+      counts[p] = (counts[p] ?? 0) + 1;
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [cards]);
+
+  const filteredCards = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return cards.filter(c => {
+      if (projectFilter !== "All" && (c.project ?? "—") !== projectFilter) return false;
+      if (typeFilter !== "All" && inferCardType(c.title) !== typeFilter) return false;
+      if (q) {
+        const hay = `${c.title ?? ""} ${c.project ?? ""} ${c.content ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [cards, projectFilter, typeFilter, search]);
+
+  const displayCards = filteredCards.slice(0, 150);
+
+  const boardData = useMemo(() => {
+    const isSession = c => {
+      const t = (c.title ?? "").toUpperCase();
+      return t.startsWith("SESSION") || t.startsWith("STANDUP") || t.includes("BUILD_STATE") || t.includes("BUILD STATE");
+    };
+    const byProject = {};
+    for (const c of cards.filter(isSession)) {
+      const p = c.project ?? "—";
+      if (!byProject[p] || new Date(c.updated_at ?? c.saved_at ?? 0) > new Date(byProject[p].updated_at ?? byProject[p].saved_at ?? 0)) {
+        byProject[p] = c;
+      }
+    }
+    return Object.values(byProject).sort((a, b) =>
+      new Date(b.updated_at ?? b.saved_at ?? 0) - new Date(a.updated_at ?? a.saved_at ?? 0)
+    );
+  }, [cards]);
+
+  const toggleExpand = (id) => setExpanded(e => e === id ? null : id);
+
+  const projectLogs = (project) => logs.filter(l => l.project === project).slice(0, 8);
+
+  return (
+    <div className="lib-wrap">
+      <div className="lib-mode-toggle">
+        <button className={`lib-mode-btn${mode === "cards" ? " active" : ""}`} onClick={() => setMode("cards")}>
+          🔎 All cards
+        </button>
+        <button className={`lib-mode-btn${mode === "board" ? " active" : ""}`} onClick={() => setMode("board")}>
+          📋 Sessions board
+        </button>
+        <button className="btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={handleRefresh} disabled={cardsLoading}>
+          {cardsLoading ? <span className="spinner" /> : "↻ Refresh"}
+        </button>
+      </div>
+
+      {cardsErr && <div className="error-txt" style={{ marginBottom: 10 }}>{cardsErr}</div>}
+
+      {mode === "cards" && (
+        <>
+          <div className="lib-controls">
+            <input
+              className="lib-search"
+              placeholder="Search title, project, content…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            <select className="lib-select" value={projectFilter} onChange={e => setProjectFilter(e.target.value)}>
+              <option value="All">All projects ({cards.length})</option>
+              {projectOptions.map(([p, count]) => (
+                <option key={p} value={p}>{p} ({count})</option>
+              ))}
+            </select>
+            <select className="lib-select" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+              {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+
+          <div className="lib-count-row">
+            {cardsLoading
+              ? "Loading…"
+              : `Showing ${displayCards.length} of ${filteredCards.length} card${filteredCards.length !== 1 ? "s" : ""}${filteredCards.length > 150 ? " (capped at 150)" : ""}`
+            }
+          </div>
+
+          {!cardsLoading && !cardsErr && displayCards.length === 0 && (
+            <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>No cards found</div>
+          )}
+
+          {displayCards.map(card => {
+            const cardId = card.id ?? card.title ?? "";
+            const isExpanded = expanded === cardId;
+            const ts = card.updated_at ?? card.saved_at;
+            return (
+              <div key={cardId} className="lib-card-row" onClick={() => toggleExpand(cardId)}>
+                <div className="lib-card-title" title={card.title}>{card.title ?? "(no title)"}</div>
+                <div className="lib-card-meta">
+                  {card.project && <span className="tag">{card.project}</span>}
+                  <span className="tag dim">{inferCardType(card.title)}</span>
+                  <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: "auto" }}>{ago(ts)}</span>
+                </div>
+                {!isExpanded && (
+                  <div className="lib-card-preview">{card.content ?? ""}</div>
+                )}
+                {isExpanded && (
+                  <div className="lib-card-expanded" onClick={e => e.stopPropagation()}>
+                    <div className="lib-card-full-content">{card.content ?? "(no content)"}</div>
+                    <div className="lib-card-ts">
+                      ID: {card.id ?? "—"} · Saved: {card.saved_at ? new Date(card.saved_at).toLocaleString() : "—"} · Updated: {card.updated_at ? new Date(card.updated_at).toLocaleString() : "—"}
+                    </div>
+                    {card.project && (
+                      <div className="lib-logs-section">
+                        <div className="lib-logs-title">Recent logs for {card.project}</div>
+                        {projectLogs(card.project).length === 0 ? (
+                          <div className="muted-txt">No logs</div>
+                        ) : projectLogs(card.project).map((l, i) => (
+                          <div key={l.id ?? i} className="lib-log-row">
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                              <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-dim)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {l.content ?? l.summary ?? ""}
+                              </span>
+                              <span style={{ fontSize: 10, color: "var(--text-dim)", flexShrink: 0 }}>{ago(l.logged_at ?? l.timestamp ?? l.created_at)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {mode === "board" && (
+        <>
+          <div className="lib-board-legend">Latest session/standup per lane — your live map of what every chat is working on.</div>
+          {!cardsLoading && boardData.length === 0 && (
+            <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>No session cards found</div>
+          )}
+          <div className="lib-board-grid">
+            {boardData.map(card => {
+              const cardId = card.id ?? card.title ?? "";
+              const isExpanded = expanded === cardId;
+              const ts = card.updated_at ?? card.saved_at;
+              const statusLine = extractStatusLine(card.content ?? "");
+              return (
+                <div key={cardId} className="lib-board-card" onClick={() => toggleExpand(cardId)}>
+                  <div className="lib-board-proj">{card.project ?? "—"}</div>
+                  <div className="lib-board-title" title={card.title}>{card.title ?? "(no title)"}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, color: "var(--text-dim)" }}>{ago(ts)}</span>
+                  </div>
+                  {!isExpanded && <div className="lib-board-status">{statusLine}</div>}
+                  {isExpanded && (
+                    <div className="lib-board-expanded" onClick={e => e.stopPropagation()}>
+                      <div className="lib-card-full-content">{card.content ?? "(no content)"}</div>
+                      <div className="lib-card-ts">
+                        ID: {card.id ?? "—"} · {card.saved_at ? new Date(card.saved_at).toLocaleString() : "—"}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Help tab
 // ---------------------------------------------------------------------------
 function HelpTab({ targetSection, onClearTarget, onStartTour }) {
@@ -2169,6 +2536,9 @@ export default function KJCockpit() {
           )}
           {activeTab === "Commands" && (
             <QuickCommandsPanel call={call} onHelp={() => onNavigateHelp("Commands")} />
+          )}
+          {activeTab === "Library" && (
+            <LibraryTab call={call} />
           )}
           {activeTab === "Help" && (
             <HelpTab
