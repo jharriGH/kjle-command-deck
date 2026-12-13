@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 // ---------------------------------------------------------------------------
 const GW_BASE = "https://kj-ai-gateway.onrender.com";
 const GW_SESSION_KEY = "gw_key";   // sessionStorage key for gateway API key
+const TOUR_SEEN_KEY  = "kje_cockpit_tour_v1";
 
 // ---------------------------------------------------------------------------
 // EDIT HERE — product registry grouped link directory
@@ -106,7 +107,7 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Help"];
 
 // FYI heuristic patterns for approvals split
 const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
@@ -114,6 +115,119 @@ const isFyi = (title) => {
   const low = (title ?? "").toLowerCase();
   return FYI_PATTERNS.some(p => low.includes(p));
 };
+
+// ---------------------------------------------------------------------------
+// Tour steps
+// ---------------------------------------------------------------------------
+const TOUR_STEPS = [
+  {
+    title: "Welcome to Brain Cockpit",
+    body: "This is your Brain Cockpit — command center for the whole Empire. Quick 1-minute tour.",
+    tab: null,
+    selector: null,
+  },
+  {
+    title: "Status Strip",
+    body: "At a glance: which services are up, today's cost, and how many items are waiting, building, or failed.",
+    tab: "Dashboard",
+    selector: "[data-tour='status-strip']",
+  },
+  {
+    title: "Tabs Bar",
+    body: "Everything is organized into tabs. Click any tab to switch views.",
+    tab: null,
+    selector: "[data-tour='tabbar']",
+  },
+  {
+    title: "Dashboard Tab",
+    body: "Your home view: the status strip, your top approvals, and recent activity.",
+    tab: "Dashboard",
+    selector: "[data-tour='tab-dashboard']",
+  },
+  {
+    title: "Approvals Tab",
+    body: "Items waiting on you, split into ⛔ Needs your decision and 👀 FYI / acknowledge.",
+    tab: "Approvals",
+    selector: "[data-tour='approvals-wrap']",
+  },
+  {
+    title: "Approval Card Actions",
+    body: "Approve (green) to green-light, Deny (red) to hold. Or type a note in the box and Send it to that lane — the card stays so you can keep the thread going.",
+    tab: "Approvals",
+    selector: "[data-tour='apv-section-need']",
+  },
+  {
+    title: "Mail Tab",
+    body: "HANDOFF and REPORT cards between your SC agents.",
+    tab: "Mail",
+    selector: "[data-tour='mail-panel']",
+  },
+  {
+    title: "Activity Tab",
+    body: "A live feed of what your SC agents just did.",
+    tab: "Activity",
+    selector: "[data-tour='activity-panel']",
+  },
+  {
+    title: "Vault Tab",
+    body: "Pick any of your 52 projects, then Reveal any secret key. Add new variables with the Add-to-Vault form.",
+    tab: "Vault",
+    selector: "[data-tour='vault-panel']",
+  },
+  {
+    title: "Products Tab",
+    body: "A searchable directory of every Empire site, portal, admin, and service — opens in a new tab.",
+    tab: "Products",
+    selector: "[data-tour='products-panel']",
+  },
+  {
+    title: "Commands Tab",
+    body: "One-click commands that send a pre-filled task to the right SC (each asks you to confirm first). You can replay this tour anytime with the ? button up top.",
+    tab: "Commands",
+    selector: "[data-tour='commands-panel']",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Help sections data
+// ---------------------------------------------------------------------------
+const HELP_SECTIONS = [
+  {
+    id: "Dashboard",
+    title: "Dashboard",
+    body: "Your home view. Shows the status strip (service health, today's cost, waiting and error counts) at the top, then your top 3 pending approvals and recent Brain activity side by side.",
+  },
+  {
+    id: "Approvals",
+    title: "Approvals",
+    body: "Items waiting on your decision, in two sections:\n\n⛔ Needs your decision — Approve (green ✓) to proceed, Deny (red ✗) to hold.\n\n👀 FYI / acknowledge — Informational digests. Click “▼ show” to expand.\n\nThe message box in each card lets you type a note and Send it directly to the SC lane. The card stays open so you can follow up. Approve/Deny also closes the card.",
+  },
+  {
+    id: "Mail",
+    title: "Mail",
+    body: "Brain Cards: HANDOFF and REPORT messages between your SC agents. Use the project filter to narrow by project slug. Cards refresh every 30 seconds.",
+  },
+  {
+    id: "Activity",
+    title: "Activity",
+    body: "A live feed of Brain log entries — what your SC agents just did, tagged by project and log level (INFO, WARN, ERROR). Refreshes every 30 seconds. Click ↻ for an immediate refresh.",
+  },
+  {
+    id: "Vault",
+    title: "Vault",
+    body: "Secret manager for all Empire projects.\n\n1. Search or click a project in the grid to load its keys.\n2. Click Reveal next to any key to show its value.\n3. Copy the value or Hide it when done.\n4. Use the Add to Vault form to store new variables (project, service, key name, value).",
+  },
+  {
+    id: "Products",
+    title: "Products",
+    body: "A searchable directory of every Empire site, portal, admin panel, and backend service. Click any tile to open in a new tab. Use the search bar to filter by name or URL. Services (orange tiles) are Render-hosted APIs.",
+  },
+  {
+    id: "Commands",
+    title: "Commands",
+    body: "One-click Brain tasks: each button sends a pre-filled HANDOFF card to the right SC agent. A confirmation dialog appears before sending. After sending, a status message confirms success or shows the HTTP error code.",
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Theme tokens (CSS vars) + Global CSS
@@ -570,6 +684,180 @@ html, body { background: var(--bg); height: 100%; font-family: var(--font-body);
 .full-tab-panel {
   padding: 14px; display: flex; flex-direction: column; gap: 0; min-height: 0;
 }
+
+/* ---------------------------------------------------------------------------
+   TOUR OVERLAY
+   --------------------------------------------------------------------------- */
+.tour-tooltip {
+  background: var(--panel);
+  border: 1px solid var(--violet);
+  border-radius: var(--radius-card);
+  padding: 18px 20px 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,108,240,0.2);
+  animation: fade-up 0.2s ease both;
+  max-width: calc(100vw - 32px);
+  word-break: break-word;
+}
+.tour-tooltip-title {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+.tour-tooltip-body {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+.tour-tooltip-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tour-progress {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--violet);
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+.tour-btn-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tour-btn {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: var(--radius-btn);
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.tour-btn-primary {
+  background: var(--violet);
+  color: #fff;
+}
+.tour-btn-primary:hover { background: var(--violet-hover); }
+.tour-btn-secondary {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border) !important;
+}
+.tour-btn-secondary:hover { background: var(--panel-2); color: var(--text); }
+
+/* ---------------------------------------------------------------------------
+   HELP HINT BUTTON
+   --------------------------------------------------------------------------- */
+.help-hint-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s;
+  line-height: 1;
+  padding: 0;
+}
+.help-hint-btn:hover { color: var(--violet); border-color: var(--violet); }
+
+/* ---------------------------------------------------------------------------
+   HELP TAB
+   --------------------------------------------------------------------------- */
+.help-tab-wrap {
+  padding: 20px 20px 32px;
+  max-width: 680px;
+}
+@media (max-width: 600px) { .help-tab-wrap { padding: 14px 14px 24px; } }
+
+.help-tour-cta {
+  background: rgba(124,108,240,0.1);
+  border: 1px solid rgba(124,108,240,0.3);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.help-tour-cta-text {
+  flex: 1;
+  min-width: 160px;
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+.help-tour-cta-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
+  margin-bottom: 3px;
+}
+
+.help-section {
+  margin-bottom: 20px;
+  scroll-margin-top: 12px;
+}
+.help-section-h {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--violet);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.help-section-body {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.help-tips {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  margin-top: 24px;
+}
+.help-tips-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+.help-tips-body {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+}
 `;
 
 // ---------------------------------------------------------------------------
@@ -600,7 +888,7 @@ function Dot({ color, pulse = false, size = 6 }) {
   );
 }
 
-function Panel({ label, badge, badgeClass = "", className = "", style = {}, children, refreshing }) {
+function Panel({ label, badge, badgeClass = "", className = "", style = {}, children, refreshing, onHelp }) {
   return (
     <div className={`panel ${className}`} style={style}>
       <div className="panel-header">
@@ -608,6 +896,7 @@ function Panel({ label, badge, badgeClass = "", className = "", style = {}, chil
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {refreshing && <span className="spinner" />}
           {badge && <span className={`panel-badge ${badgeClass}`}>{badge}</span>}
+          {onHelp && <HelpHint onClick={onHelp} />}
         </span>
       </div>
       <div className="panel-body">{children}</div>
@@ -691,7 +980,7 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
     return "var(--amber)";
   };
   return (
-    <div className="status-strip">
+    <div className="status-strip" data-tour="status-strip">
       {services.map((s, i) => (
         <div key={s.name} className="svc-pill">
           <Dot color={dotColor(s)} size={6} pulse={s.up === true} />
@@ -721,7 +1010,7 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
 // ---------------------------------------------------------------------------
 // Dashboard view
 // ---------------------------------------------------------------------------
-function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call }) {
+function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call, onHelp }) {
   const [acting, setActing] = useState({});
   const [flash, setFlash] = useState({});
   const errorCount = logs.filter(l => l.level === "error").length;
@@ -745,6 +1034,7 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
         <div>
           <div className="dash-section-label">
             Waiting on you {waitingLoading && <span className="spinner" />}
+            {onHelp && <HelpHint onClick={onHelp} />}
           </div>
           {waitingErr && <div className="error-txt">{waitingErr}</div>}
           {topWaiting.length === 0 && !waitingLoading && !waitingErr && (
@@ -827,7 +1117,7 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
   const [acting, setActing] = useState(false);
   const [sending, setSending] = useState(false);
   const [flash, setFlash] = useState(null);
-  const [sendFlash, setSendFlash] = useState(null); // "sent" | "error" | null
+  const [sendFlash, setSendFlash] = useState(null);
 
   const id = item.id ?? item.title ?? "";
   const title = item.title ?? id;
@@ -925,17 +1215,20 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
 // ---------------------------------------------------------------------------
 // Approvals view — split sections
 // ---------------------------------------------------------------------------
-function ApprovalsView({ items, loading, onRefresh, err, call }) {
+function ApprovalsView({ items, loading, onRefresh, err, call, onHelp }) {
   const [fyiOpen, setFyiOpen] = useState(false);
 
   const decisionItems = items.filter(it => !isFyi(it.title));
   const fyiItems      = items.filter(it =>  isFyi(it.title));
 
   return (
-    <div className="apv-wrap">
+    <div className="apv-wrap" data-tour="approvals-wrap">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          {items.length} item{items.length !== 1 ? "s" : ""} waiting
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+            {items.length} item{items.length !== 1 ? "s" : ""} waiting
+          </div>
+          {onHelp && <HelpHint onClick={onHelp} />}
         </div>
         <button className="btn-sm btn-secondary" onClick={onRefresh} disabled={loading}>
           {loading ? <span className="spinner" /> : "↻ Refresh"}
@@ -944,7 +1237,7 @@ function ApprovalsView({ items, loading, onRefresh, err, call }) {
       {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
 
       {/* Section 1 — Needs decision */}
-      <div>
+      <div data-tour="apv-section-need">
         <div className="apv-section-header">
           ⛔ Needs your decision
           <span className="apv-section-count">{decisionItems.length}</span>
@@ -985,7 +1278,7 @@ function ApprovalsView({ items, loading, onRefresh, err, call }) {
 // ---------------------------------------------------------------------------
 // Mail panel
 // ---------------------------------------------------------------------------
-function MailPanel({ call }) {
+function MailPanel({ call, onHelp }) {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
@@ -1004,9 +1297,9 @@ function MailPanel({ call }) {
   useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
 
   return (
-    <div className="full-tab-panel">
+    <div className="full-tab-panel" data-tour="mail-panel">
       <Panel label="Mail · Brain Cards" badge="30s" badgeClass="amber"
-        style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
+        style={{ flex: 1, minHeight: 0 }} refreshing={loading} onHelp={onHelp}>
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           <input className="compose-input" style={{ flex: 1 }}
             placeholder="Filter project…" value={proj} onChange={e => setProj(e.target.value)} />
@@ -1039,12 +1332,12 @@ function MailPanel({ call }) {
 // ---------------------------------------------------------------------------
 // Activity panel
 // ---------------------------------------------------------------------------
-function ActivityPanel({ logs, loading, onRefresh, err }) {
+function ActivityPanel({ logs, loading, onRefresh, err, onHelp }) {
   const levelColor = (l) => ({ error: "var(--red)", warn: "var(--amber)", info: "var(--violet)" }[l] ?? "var(--text-dim)");
   return (
-    <div className="full-tab-panel">
+    <div className="full-tab-panel" data-tour="activity-panel">
       <Panel label="Activity · Brain Logs" badge="30s" badgeClass="amber"
-        style={{ flex: 1, minHeight: 0 }} refreshing={loading}>
+        style={{ flex: 1, minHeight: 0 }} refreshing={loading} onHelp={onHelp}>
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
           <button className="btn-sm btn-secondary" onClick={onRefresh}>↻ Refresh</button>
         </div>
@@ -1077,32 +1370,27 @@ function ActivityPanel({ logs, loading, onRefresh, err }) {
 // ---------------------------------------------------------------------------
 // Vault panel — full browser
 // ---------------------------------------------------------------------------
-function VaultPanel({ call }) {
-  // Project list state
+function VaultPanel({ call, onHelp }) {
   const [projects, setProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsErr, setProjectsErr] = useState(null);
   const [summary, setSummary] = useState({});
 
-  // Selected project + its secrets
   const [selectedProject, setSelectedProject] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
-  const [secrets, setSecrets] = useState({});  // { KEY: { masked_value, service, description } }
+  const [secrets, setSecrets] = useState({});
   const [secretsLoading, setSecretsLoading] = useState(false);
   const [secretsErr, setSecretsErr] = useState(null);
   const [keyFilter, setKeyFilter] = useState("");
 
-  // Reveal state per key
   const [revealed, setRevealed] = useState({});
   const [revealing, setRevealing] = useState({});
   const [revealErr, setRevealErr] = useState({});
 
-  // Add form
   const [showAdd, setShowAdd] = useState(false);
   const [addForm, setAddForm] = useState({ project: "", service: "", key: "", value: "" });
   const [addState, setAddState] = useState(null);
 
-  // Load project list on mount
   useEffect(() => {
     setProjectsLoading(true);
     setProjectsErr(null);
@@ -1119,7 +1407,6 @@ function VaultPanel({ call }) {
       .catch(() => { setProjectsLoading(false); setProjectsErr("Network error"); });
   }, [call]);
 
-  // Load secrets when project selected
   useEffect(() => {
     if (!selectedProject) return;
     setSecretsLoading(true);
@@ -1179,12 +1466,13 @@ function VaultPanel({ call }) {
   );
 
   return (
-    <div className="full-tab-panel" style={{ gap: 14 }}>
+    <div className="full-tab-panel" style={{ gap: 14 }} data-tour="vault-panel">
       {/* Project selector */}
       <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)" }}>
+          <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)", display: "flex", alignItems: "center", gap: 8 }}>
             Vault — Project Browser
+            {onHelp && <HelpHint onClick={onHelp} />}
           </span>
           {projectsLoading && <span className="spinner" />}
         </div>
@@ -1233,7 +1521,6 @@ function VaultPanel({ call }) {
         </div>
       </div>
 
-      {/* Key list for selected project */}
       {selectedProject && (
         <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
@@ -1289,7 +1576,6 @@ function VaultPanel({ call }) {
         </div>
       )}
 
-      {/* Add-to-vault form */}
       <div style={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "var(--radius-card)", padding: 14 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: showAdd ? 12 : 0 }}>
           <span style={{ fontWeight: 600, fontSize: 13, color: "var(--heading)" }}>Add to Vault</span>
@@ -1323,7 +1609,7 @@ function VaultPanel({ call }) {
 // ---------------------------------------------------------------------------
 // Products view
 // ---------------------------------------------------------------------------
-function ProductsView() {
+function ProductsView({ onHelp }) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
 
@@ -1350,13 +1636,17 @@ function ProductsView() {
   const svcTiles = SERVICES.map(name => [name, `https://${name}.onrender.com`]);
 
   return (
-    <div className="prod-wrap">
-      <input
-        className="prod-search"
-        placeholder="Search products, services, or URLs…"
-        value={query}
-        onChange={e => setQuery(e.target.value)}
-      />
+    <div className="prod-wrap" data-tour="products-panel">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <input
+          className="prod-search"
+          style={{ flex: 1, margin: 0 }}
+          placeholder="Search products, services, or URLs…"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+        {onHelp && <HelpHint onClick={onHelp} />}
+      </div>
       {Object.entries(PRODUCT_REGISTRY).map(([name, tiles]) => renderGroup(name, tiles, false))}
       {renderGroup("Render Services (APIs & Backends)", svcTiles, true)}
       {q && Object.values(PRODUCT_REGISTRY).every(t => t.filter(([l, u]) => l.toLowerCase().includes(q) || u.toLowerCase().includes(q)).length === 0) &&
@@ -1370,7 +1660,7 @@ function ProductsView() {
 // ---------------------------------------------------------------------------
 // Quick commands panel
 // ---------------------------------------------------------------------------
-function QuickCommandsPanel({ call }) {
+function QuickCommandsPanel({ call, onHelp }) {
   const [flash, setFlash] = useState({});
   const [sending, setSending] = useState({});
 
@@ -1392,9 +1682,9 @@ function QuickCommandsPanel({ call }) {
   };
 
   return (
-    <div className="full-tab-panel">
+    <div className="full-tab-panel" data-tour="commands-panel">
       <Panel label="Quick Commands" badge="CMDS" badgeClass="amber"
-        style={{ flex: 1, minHeight: 0 }}>
+        style={{ flex: 1, minHeight: 0 }} onHelp={onHelp}>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {QUICK_COMMANDS.map((cmd) => (
             <div key={cmd.label}>
@@ -1420,6 +1710,211 @@ function QuickCommandsPanel({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// HelpHint — small ? button for per-tab help navigation
+// ---------------------------------------------------------------------------
+function HelpHint({ onClick }) {
+  return (
+    <button
+      className="help-hint-btn"
+      onClick={onClick}
+      title="Help for this tab"
+      aria-label="Help for this tab"
+    >
+      ?
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tour tooltip position calculator
+// ---------------------------------------------------------------------------
+function computeTooltipPos(rect) {
+  const W = 300;
+  const GAP = 14;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 768;
+  const eff = Math.min(W, vw - 32);
+
+  if (!rect) {
+    return {
+      position: "fixed",
+      left: Math.max(16, (vw - eff) / 2),
+      top: "50%",
+      transform: "translateY(-50%)",
+      width: eff,
+    };
+  }
+
+  let top = rect.bottom + GAP;
+  let left = rect.left + rect.width / 2 - eff / 2;
+  left = Math.max(16, Math.min(left, vw - eff - 16));
+
+  const approxH = 170;
+  if (top + approxH > vh - 16) {
+    const above = rect.top - approxH - GAP;
+    top = above >= 16 ? above : Math.max(16, vh / 2 - approxH / 2);
+  }
+
+  return { position: "fixed", top, left, width: eff };
+}
+
+// ---------------------------------------------------------------------------
+// Tour overlay component
+// ---------------------------------------------------------------------------
+function TourOverlay({ step, steps, onNext, onBack, onSkip, onTabChange }) {
+  const [rect, setRect] = useState(null);
+  const stepData = steps[step];
+  const total = steps.length;
+  const isLast = step === total - 1;
+
+  useEffect(() => {
+    if (stepData.tab) onTabChange(stepData.tab);
+
+    const id = setTimeout(() => {
+      if (!stepData.selector) { setRect(null); return; }
+      const el = document.querySelector(stepData.selector);
+      if (el) {
+        try { el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+        setRect(el.getBoundingClientRect());
+      } else {
+        setRect(null);
+      }
+    }, 200);
+
+    return () => clearTimeout(id);
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onResize = () => {
+      if (!stepData.selector) return;
+      const el = document.querySelector(stepData.selector);
+      if (el) setRect(el.getBoundingClientRect());
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tooltipStyle = computeTooltipPos(rect);
+
+  return (
+    <>
+      {/* Full-screen click blocker */}
+      <div
+        style={{ position: "fixed", inset: 0, zIndex: 10000 }}
+        onClick={e => e.stopPropagation()}
+      />
+
+      {/* Spotlight highlight box */}
+      {rect ? (
+        <div
+          style={{
+            position: "fixed",
+            left: rect.left - 5,
+            top: rect.top - 5,
+            width: rect.width + 10,
+            height: rect.height + 10,
+            boxShadow: "0 0 0 9999px rgba(13,17,23,0.82)",
+            borderRadius: 10,
+            zIndex: 10001,
+            pointerEvents: "none",
+            outline: "2px solid var(--violet)",
+            outlineOffset: 1,
+            transition: "left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease",
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 10001,
+            background: "rgba(13,17,23,0.82)",
+            pointerEvents: "none",
+          }}
+        />
+      )}
+
+      {/* Tooltip card */}
+      <div className="tour-tooltip" style={{ ...tooltipStyle, zIndex: 10002 }}>
+        <div className="tour-tooltip-title">{stepData.title}</div>
+        <div className="tour-tooltip-body">{stepData.body}</div>
+        <div className="tour-tooltip-footer">
+          <span className="tour-progress">{step + 1} / {total}</span>
+          <div className="tour-btn-row">
+            {step > 0 && (
+              <button className="tour-btn tour-btn-secondary" onClick={onBack}>Back</button>
+            )}
+            <button className="tour-btn tour-btn-secondary" onClick={onSkip}>Skip</button>
+            {isLast ? (
+              <button className="tour-btn tour-btn-primary" onClick={onSkip}>Done</button>
+            ) : (
+              <button className="tour-btn tour-btn-primary" onClick={onNext}>Next →</button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Help tab
+// ---------------------------------------------------------------------------
+function HelpTab({ targetSection, onClearTarget, onStartTour }) {
+  const sectionRefs = useRef({});
+
+  useEffect(() => {
+    if (!targetSection) return;
+    const el = sectionRefs.current[targetSection];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    onClearTarget?.();
+  }, [targetSection]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div style={{ padding: "20px 20px 32px", maxWidth: 680 }}>
+      {/* Tour CTA */}
+      <div className="help-tour-cta">
+        <div className="help-tour-cta-text">
+          <div className="help-tour-cta-title">👑 Interactive Tour</div>
+          A quick 1-minute walkthrough of every panel and control in the Cockpit.
+        </div>
+        <button className="btn-sm btn-primary" onClick={onStartTour}>
+          Start the Tour
+        </button>
+      </div>
+
+      {/* Quick reference */}
+      <div style={{ marginBottom: 16, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-dim)" }}>
+        Quick Reference
+      </div>
+
+      {HELP_SECTIONS.map(s => (
+        <div
+          key={s.id}
+          className="help-section"
+          ref={el => { sectionRefs.current[s.id] = el; }}
+        >
+          <div className="help-section-h">{s.title}</div>
+          <div className="help-section-body">{s.body}</div>
+        </div>
+      ))}
+
+      {/* Tips */}
+      <div className="help-tips">
+        <div className="help-tips-title">Tips</div>
+        <div className="help-tips-body">
+          Hard-refresh with Ctrl+Shift+R (or Cmd+Shift+R on Mac) if you see stale data after a deploy.{"\n"}
+          Your gateway key is saved in this browser tab — closing the tab logs you out. Opening a new tab starts fresh.{"\n"}
+          Click the ? icon in any panel header to jump straight to that panel's help section.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Root cockpit
 // ---------------------------------------------------------------------------
 export default function KJCockpit() {
@@ -1439,12 +1934,51 @@ export default function KJCockpit() {
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsErr, setLogsErr]     = useState(null);
 
+  // Tour state
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStep, setTourStep]     = useState(0);
+
+  // Help tab scroll target
+  const [helpSection, setHelpSection] = useState(null);
+
   useEffect(() => {
     if (styleInjected.current) return;
     styleInjected.current = true;
     const s = document.createElement("style");
     s.textContent = GLOBAL_CSS;
     document.head.appendChild(s);
+  }, []);
+
+  // Auto-start tour once per browser after login
+  useEffect(() => {
+    if (!gwKey) return;
+    let seen = false;
+    try { seen = !!localStorage.getItem(TOUR_SEEN_KEY); } catch {}
+    if (!seen) {
+      const id = setTimeout(() => { setTourStep(0); setTourActive(true); }, 1000);
+      return () => clearTimeout(id);
+    }
+  }, [gwKey]);
+
+  const startTour = useCallback(() => { setTourStep(0); setTourActive(true); }, []);
+
+  const endTour = useCallback(() => {
+    setTourActive(false);
+    try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch {}
+  }, []);
+
+  const advanceTour = useCallback(() => {
+    setTourStep(s => {
+      if (s >= TOUR_STEPS.length - 1) { endTour(); return s; }
+      return s + 1;
+    });
+  }, [endTour]);
+
+  const backTour = useCallback(() => setTourStep(s => Math.max(0, s - 1)), []);
+
+  const onNavigateHelp = useCallback((tabName) => {
+    setHelpSection(tabName);
+    setActiveTab("Help");
   }, []);
 
   const rawCall = useApi(gwKey);
@@ -1540,7 +2074,7 @@ export default function KJCockpit() {
               KJ Empire
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <Dot color={gwStatusColor} pulse={gwOk === true} size={7} />
               <span style={{ fontSize: 12, fontWeight: 600, color: gwStatusColor }}>
@@ -1550,6 +2084,16 @@ export default function KJCockpit() {
             <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-dim)", letterSpacing: "0.06em" }}>
               {clock}
             </span>
+            {gwKey && (
+              <button
+                onClick={startTour}
+                className="btn-sm btn-secondary"
+                style={{ fontSize: 11 }}
+                title="Replay the guided tour"
+              >
+                ? Tour
+              </button>
+            )}
             {gwKey && (
               <button
                 onClick={logout}
@@ -1565,10 +2109,11 @@ export default function KJCockpit() {
 
       {/* TAB BAR */}
       {gwKey && (
-        <div className="tabbar">
+        <div className="tabbar" data-tour="tabbar">
           {TABS.map(t => (
             <button
               key={t}
+              data-tour={t === "Dashboard" ? "tab-dashboard" : undefined}
               className={`tab-btn${activeTab === t ? " active" : ""}`}
               onClick={() => setActiveTab(t)}
             >
@@ -1591,6 +2136,7 @@ export default function KJCockpit() {
               logs={logs}
               logsLoading={logsLoading}
               call={call}
+              onHelp={() => onNavigateHelp("Dashboard")}
             />
           )}
           {activeTab === "Approvals" && (
@@ -1600,20 +2146,37 @@ export default function KJCockpit() {
               onRefresh={loadWaiting}
               err={waitingErr}
               call={call}
+              onHelp={() => onNavigateHelp("Approvals")}
             />
           )}
-          {activeTab === "Mail" && <MailPanel call={call} />}
+          {activeTab === "Mail" && (
+            <MailPanel call={call} onHelp={() => onNavigateHelp("Mail")} />
+          )}
           {activeTab === "Activity" && (
             <ActivityPanel
               logs={logs}
               loading={logsLoading}
               onRefresh={loadLogs}
               err={logsErr}
+              onHelp={() => onNavigateHelp("Activity")}
             />
           )}
-          {activeTab === "Vault" && <VaultPanel call={call} />}
-          {activeTab === "Products" && <ProductsView />}
-          {activeTab === "Commands" && <QuickCommandsPanel call={call} />}
+          {activeTab === "Vault" && (
+            <VaultPanel call={call} onHelp={() => onNavigateHelp("Vault")} />
+          )}
+          {activeTab === "Products" && (
+            <ProductsView onHelp={() => onNavigateHelp("Products")} />
+          )}
+          {activeTab === "Commands" && (
+            <QuickCommandsPanel call={call} onHelp={() => onNavigateHelp("Commands")} />
+          )}
+          {activeTab === "Help" && (
+            <HelpTab
+              targetSection={helpSection}
+              onClearTarget={() => setHelpSection(null)}
+              onStartTour={startTour}
+            />
+          )}
         </div>
       )}
 
@@ -1629,6 +2192,18 @@ export default function KJCockpit() {
           Brain Cockpit · SC-KJEMCP · {new Date().toISOString().slice(0, 10)}
         </span>
       </div>
+
+      {/* TOUR OVERLAY */}
+      {tourActive && gwKey && (
+        <TourOverlay
+          step={tourStep}
+          steps={TOUR_STEPS}
+          onNext={advanceTour}
+          onBack={backTour}
+          onSkip={endTour}
+          onTabChange={setActiveTab}
+        />
+      )}
     </div>
   );
 }
