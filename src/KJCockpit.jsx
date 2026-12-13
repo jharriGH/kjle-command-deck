@@ -2026,14 +2026,16 @@ function LibraryTab({ call }) {
 
   const fetchCards = useCallback(async () => {
     setCardsLoading(true); setCardsErr(null);
-    const { status, data } = await call("GET", "/brain/cards?limit=500").catch(() => ({ status: 0, data: null }));
+    const { status, data } = await call("GET", "/brain/cards?limit=200").catch(() => ({ status: 0, data: null }));
     setCardsLoading(false);
     if (status === 200) {
       const arr = Array.isArray(data) ? data : (data?.cards ?? []);
       arr.sort((a, b) => new Date(b.updated_at ?? b.saved_at ?? 0) - new Date(a.updated_at ?? a.saved_at ?? 0));
       setCards(arr);
     } else {
-      setCardsErr(`HTTP ${status}`);
+      const detail = data?.detail;
+      const msg = detail ? `: ${Array.isArray(detail) ? detail.map(d => d.msg).join(", ") : detail}` : "";
+      setCardsErr(`HTTP ${status}${msg}`);
     }
   }, [call]);
 
