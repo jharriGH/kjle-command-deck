@@ -1087,7 +1087,7 @@ function LoginOverlay({ onLogin, wrongKey }) {
 // ---------------------------------------------------------------------------
 // Status strip
 // ---------------------------------------------------------------------------
-function StatusStrip({ gwOk, waitingCount, errorCount }) {
+function StatusStrip({ gwOk, waitingCount, errorCount, autoReplier }) {
   const services = [
     { name: "Gateway",  up: gwOk === true,  down: gwOk === false },
     { name: "Brain",    up: null,            down: null },
@@ -1099,6 +1099,11 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
     if (s.down === true) return "var(--red)";
     return "var(--amber)";
   };
+  const arSt = autoReplier?.status ?? "red";
+  const arColor = arSt === "green" ? "var(--green)" : arSt === "amber" ? "var(--amber)" : "var(--red)";
+  const arClass = arSt === "green" ? "green" : arSt === "amber" ? "amber" : "red";
+  const arLabel = autoReplier?.lastRunTs ? ago(autoReplier.lastRunTs) : "none";
+  const arToday = autoReplier?.todayCount ?? 0;
   return (
     <div className="status-strip" data-tour="status-strip">
       {services.map((s, i) => (
@@ -1123,6 +1128,13 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
         <span className="strip-label">Errors</span>
         <span className={`strip-val ${errorCount > 0 ? "red" : "neutral"}`}>{errorCount}</span>
       </div>
+      <div className="strip-sep" />
+      <div className="strip-stat">
+        <Dot color={arColor} size={6} />
+        <span className="strip-label">Auto-responder</span>
+        <span className={`strip-val ${arClass}`} style={{ marginLeft: 2 }}>{arLabel}</span>
+        {arToday > 0 && <span className="strip-val neutral" style={{ marginLeft: 4 }}>{arToday} today</span>}
+      </div>
     </div>
   );
 }
@@ -1130,7 +1142,7 @@ function StatusStrip({ gwOk, waitingCount, errorCount }) {
 // ---------------------------------------------------------------------------
 // Dashboard view
 // ---------------------------------------------------------------------------
-function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call, onHelp }) {
+function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, waitingErr, logs, logsLoading, call, onHelp, autoReplier }) {
   const [acting, setActing] = useState({});
   const [flash, setFlash] = useState({});
   const errorCount = logs.filter(l => l.level === "error").length;
@@ -1149,7 +1161,7 @@ function DashboardView({ gwOk, waitingItems, waitingLoading, onRefreshWaiting, w
 
   return (
     <div>
-      <StatusStrip gwOk={gwOk} waitingCount={waitingItems.length} errorCount={errorCount} />
+      <StatusStrip gwOk={gwOk} waitingCount={waitingItems.length} errorCount={errorCount} autoReplier={autoReplier} />
       <div className="dash-grid">
         <div>
           <div className="dash-section-label">
@@ -1444,7 +1456,107 @@ function MailPanel({ call, onHelp }) {
         {!loading && !err && cards.length === 0 && (
           <div className="muted-txt">No cards</div>
         )}
+        <AutoRepliesPanel call={call} />
       </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Auto-Replies panel (embedded inside Mail tab)
+// ---------------------------------------------------------------------------
+function AutoRepliesPanel({ call }) {
+  const [cards, setCards] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+  const [expanded, setExpanded] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const { status, data } = await call("GET", "/brain/cards?limit=200").catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status !== 200) { setErr(`HTTP ${status}`); return; }
+    const all = Array.isArray(data) ? data : (data?.cards ?? []);
+    const replied = all.filter(c => {
+      const title = (c.title ?? "").toUpperCase();
+      return title.startsWith("HANDOFF") && (c.content ?? "").includes("REPLY from SC-");
+    });
+    replied.sort((a, b) => new Date(b.updated_at ?? b.saved_at ?? 0) - new Date(a.updated_at ?? a.saved_at ?? 0));
+    setCards(replied);
+  }, [call]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
+
+  const display = cards.slice(0, 30);
+
+  const extractLane = (card) => {
+    const m = (card.content ?? "").match(/REPLY from SC-([^\s\n:,]+)/i);
+    return m ? `SC-${m[1]}` : (card.project ?? "SC");
+  };
+
+  const extractSubject = (title) => {
+    const m = title.match(/(?:->|→)\s*(.+)/);
+    return m ? m[1].trim() : title.replace(/^HANDOFF\s*/i, "").trim();
+  };
+
+  const extractReply = (content) => {
+    const idx = content.indexOf("REPLY from SC-");
+    return idx === -1 ? content : content.slice(idx);
+  };
+
+  return (
+    <div style={{ marginTop: 20, borderTop: "1px solid var(--border)", paddingTop: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+        <span style={{ fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 13, color: "var(--heading)" }}>
+          🤖 Auto-Replies
+        </span>
+        {loading && <span className="spinner" />}
+        <button className="btn-sm btn-secondary" style={{ marginLeft: "auto", fontSize: 11 }} onClick={load}>↻</button>
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 10, lineHeight: 1.5 }}>
+        SCs answer their own mail every 5 min — reply-only, never acts.
+      </div>
+      {err && <div className="error-txt">{err}</div>}
+      {!loading && !err && display.length === 0 && (
+        <div className="muted-txt">No auto-replies yet</div>
+      )}
+      {display.map((card, i) => {
+        const cardId = card.id ?? card.title ?? i;
+        const isExp = expanded === cardId;
+        const lane = extractLane(card);
+        const subject = extractSubject(card.title ?? "");
+        const ts = card.updated_at ?? card.saved_at;
+        return (
+          <div key={cardId}
+            style={{ padding: "8px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
+            onClick={() => setExpanded(e => e === cardId ? null : cardId)}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", minWidth: 0 }}>
+              <span className="tag">{lane}</span>
+              <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={subject}>
+                {subject}
+              </span>
+              <span className="tag green">✓ replied</span>
+              <span style={{ fontSize: 11, color: "var(--text-dim)", flexShrink: 0, whiteSpace: "nowrap" }}>
+                replied {ago(ts)}
+              </span>
+            </div>
+            {isExp && (
+              <div style={{ marginTop: 8, padding: "10px 12px", background: "var(--panel-2)", borderRadius: "var(--radius-btn)", border: "1px solid var(--border)" }}
+                onClick={e => e.stopPropagation()}>
+                <pre style={{ fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.6, margin: 0, maxHeight: 320, overflowY: "auto" }}>
+                  {extractReply(card.content ?? "")}
+                </pre>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {cards.length > 30 && (
+        <div style={{ fontSize: 11, color: "var(--text-dim)", paddingTop: 8 }}>
+          showing 30 of {cards.length}
+        </div>
+      )}
     </div>
   );
 }
@@ -2385,7 +2497,7 @@ export default function KJCockpit() {
   const loadLogs = useCallback(async () => {
     if (!gwKey) return;
     setLogsLoading(true); setLogsErr(null);
-    const { status, data } = await call("GET", "/brain/logs?limit=40").catch(() => ({ status: 0, data: null }));
+    const { status, data } = await call("GET", "/brain/logs?limit=200").catch(() => ({ status: 0, data: null }));
     setLogsLoading(false);
     if (status === 200) setLogs(Array.isArray(data) ? data : (data?.logs ?? []));
     else setLogsErr(`HTTP ${status}`);
@@ -2425,6 +2537,26 @@ export default function KJCockpit() {
   const gwStatusText  = gwOk === true ? "Online" : gwOk === false ? "Offline" : "Checking";
   const decisionCount = waitingItems.filter(it => !isFyi(it.title)).length;
   const approvalsBadge = decisionCount > 0 ? `Approvals (${decisionCount})` : "Approvals";
+
+  const autoReplier = useMemo(() => {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const isArLog = (l) => {
+      const agent = (l.agent ?? "").toLowerCase();
+      const content = (l.content ?? "").toLowerCase();
+      return agent === "mail_auto_responder" || content.includes("mail_auto_responder") || content.startsWith("mail_reply_");
+    };
+    const lastLog = logs.find(isArLog);
+    const lastRunTs = lastLog ? (lastLog.logged_at ?? lastLog.timestamp ?? lastLog.created_at) : null;
+    const todayCount = logs.filter(l => {
+      const content = l.content ?? "";
+      const ts = l.logged_at ?? l.timestamp ?? l.created_at;
+      return content.startsWith("mail_reply_") && ts && new Date(ts) >= todayStart;
+    }).length;
+    const minAgo = lastRunTs ? (Date.now() - new Date(lastRunTs).getTime()) / 60000 : Infinity;
+    const status = minAgo < 10 ? "green" : minAgo < 20 ? "amber" : "red";
+    return { status, lastRunTs, todayCount };
+  }, [logs]);
 
   return (
     <div className="kjle-root">
@@ -2506,6 +2638,7 @@ export default function KJCockpit() {
               logsLoading={logsLoading}
               call={call}
               onHelp={() => onNavigateHelp("Dashboard")}
+              autoReplier={autoReplier}
             />
           )}
           {activeTab === "Approvals" && (
