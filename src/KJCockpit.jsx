@@ -107,7 +107,7 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "Help"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Help"];
 
 // FYI heuristic patterns for approvals split
 const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
@@ -226,6 +226,11 @@ const HELP_SECTIONS = [
     id: "Commands",
     title: "Commands",
     body: "One-click Brain tasks: each button sends a pre-filled HANDOFF card to the right SC agent. A confirmation dialog appears before sending. After sending, a status message confirms success or shows the HTTP error code.",
+  },
+  {
+    id: "CCC",
+    title: "CCC",
+    body: "Claude-in-Chrome relay and sessions board.\n\n1. Relay: fill To SC (lane slug), From / task, Type and Message, then Send. It saves a REPORT card addressed to that lane. Link straight in with #?to=<lane>&from=<task> to prefill.\n2. CCC Sessions: every SESSION / REPORT card and any card from CCC, with lane, status and search filters. Auto-refreshes every 30s.\n3. View expands the full card. Continue copies a resume prompt to paste into a new Claude-in-Chrome tab.",
   },
 ];
 
@@ -933,6 +938,36 @@ option { background: var(--bg); }
   font-size: 11px; color: var(--text-dim); margin-top: 8px;
   font-family: var(--font-mono);
 }
+/* ---------------------------------------------------------------------------
+   CCC TAB
+   --------------------------------------------------------------------------- */
+.ccc-section {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-card); padding: 14px 16px; margin-bottom: 14px;
+}
+.ccc-section-title {
+  font-family: var(--font-body); font-weight: 700; font-size: 14px;
+  color: var(--heading); margin-bottom: 10px;
+}
+.ccc-section-sub { font-weight: 400; font-size: 11px; color: var(--text-dim); margin-left: 6px; }
+.ccc-textarea { width: 100%; resize: vertical; font-family: var(--font-body); }
+.ccc-table-wrap { overflow-x: auto; }
+.ccc-table { width: 100%; border-collapse: collapse; font-family: var(--font-body); font-size: 12px; }
+.ccc-table th {
+  text-align: left; font-weight: 600; font-size: 11px; color: var(--text-dim);
+  padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.ccc-table td { padding: 8px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
+.ccc-task { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--heading); }
+.ccc-toast {
+  position: fixed; right: 20px; bottom: 56px; z-index: 9999;
+  padding: 10px 16px; border-radius: var(--radius-btn);
+  font-family: var(--font-body); font-size: 13px; font-weight: 600;
+  border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+}
+.ccc-toast.green { background: var(--green-bg); color: var(--green); }
+.ccc-toast.red   { background: var(--red-bg);   color: var(--red); }
+
 .lib-logs-section { margin-top: 12px; }
 .lib-logs-title {
   font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
@@ -2339,6 +2374,341 @@ function LibraryTab({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// CCC tab helpers — Claude-in-Chrome relay + sessions board
+// ---------------------------------------------------------------------------
+const CCC_TYPES = ["result", "question", "blocked"];
+const CCC_STATUS_FILTERS = ["open", "answered", "all"];
+
+function readCccHash() {
+  try {
+    const raw = (window.location.hash || "").replace(/^#/, "");
+    const qs = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : raw;
+    const p = new URLSearchParams(qs);
+    return { to: p.get("to") ?? "", from: p.get("from") ?? "" };
+  } catch {
+    return { to: "", from: "" };
+  }
+}
+
+function isCccCard(c) {
+  const t = c.title ?? "";
+  return t.startsWith("SESSION") || t.startsWith("REPORT →") || (c.content ?? "").includes("FROM CCC");
+}
+
+function cccField(content, key) {
+  const m = new RegExp(`^\\s*${key}:\\s*(.+)$`, "mi").exec(content ?? "");
+  return m ? m[1].trim() : "";
+}
+
+function cccLane(c) {
+  if (c.project) return c.project;
+  const t = c.title ?? "";
+  if (t.startsWith("REPORT →")) return t.slice("REPORT →".length).split(":")[0].trim() || "—";
+  return "—";
+}
+
+function cccTask(c) {
+  const fromCcc = cccField(c.content, "FROM CCC");
+  if (fromCcc) return fromCcc;
+  const t = c.title ?? "";
+  if (t.startsWith("REPORT →")) {
+    const after = t.split(":").slice(1).join(":").trim();
+    const dash = after.lastIndexOf(" — ");
+    return dash >= 0 ? after.slice(dash + 3).trim() : after;
+  }
+  return t;
+}
+
+function cccType(c) {
+  return cccField(c.content, "TYPE") || inferCardType(c.title);
+}
+
+function cccStatus(c) {
+  const s = cccField(c.content, "STATUS");
+  return s ? s.split(/\s+/)[0].toLowerCase() : "open";
+}
+
+function cccStatusClass(s) {
+  if (s === "answered") return "green";
+  if (s === "blocked") return "red";
+  return "amber";
+}
+
+function cccTs(c) {
+  return c.updated_at ?? c.created_at ?? c.saved_at;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CCC tab
+// ---------------------------------------------------------------------------
+function CCCTab({ call }) {
+  const init = useMemo(() => readCccHash(), []);
+
+  // Relay form
+  const [to, setTo] = useState(init.to);
+  const [from, setFrom] = useState(init.from);
+  const [type, setType] = useState("result");
+  const [message, setMessage] = useState("");
+  const [formErr, setFormErr] = useState(null);
+  const [sendingRelay, setSendingRelay] = useState(false);
+
+  // Board
+  const [cards, setCards] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+  const [laneFilter, setLaneFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("open");
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState(null);
+
+  // Toast
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const showToast = useCallback((msg, ok = true) => {
+    setToast({ msg, ok });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const fetchCards = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const { status, data } = await call("GET", "/brain/cards?limit=200").catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status === 200) {
+      const arr = Array.isArray(data) ? data : (data?.cards ?? []);
+      setCards(arr);
+    } else {
+      const detail = data?.detail;
+      const msg = detail ? `: ${Array.isArray(detail) ? detail.map(d => d.msg).join(", ") : detail}` : "";
+      setErr(`HTTP ${status}${msg}`);
+    }
+  }, [call]);
+
+  useEffect(() => {
+    fetchCards();
+    const id = setInterval(fetchCards, 30000);
+    return () => clearInterval(id);
+  }, [fetchCards]);
+
+  const laneOptions = useMemo(() => {
+    const set = new Set();
+    for (const c of cards) if (c.project) set.add(c.project);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [cards]);
+
+  const rows = useMemo(() => {
+    return cards.filter(isCccCard).map(c => ({
+      card: c,
+      id: c.id ?? c.title ?? "",
+      lane: cccLane(c),
+      task: cccTask(c),
+      type: cccType(c),
+      status: cccStatus(c),
+      ts: cccTs(c),
+    })).sort((a, b) => new Date(b.ts ?? 0) - new Date(a.ts ?? 0));
+  }, [cards]);
+
+  const boardLanes = useMemo(() => [...new Set(rows.map(r => r.lane))].sort((a, b) => a.localeCompare(b)), [rows]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter(r => {
+      if (laneFilter !== "All" && r.lane !== laneFilter) return false;
+      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${r.card.title ?? ""} ${r.lane} ${r.task} ${r.card.content ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [rows, laneFilter, statusFilter, search]);
+
+  const sendRelay = async (e) => {
+    e.preventDefault();
+    const toV = to.trim(), fromV = from.trim(), msgV = message.trim();
+    const missing = [!toV && "To SC", !fromV && "From / task", !msgV && "Message"].filter(Boolean);
+    if (missing.length) { setFormErr(`Required: ${missing.join(", ")}`); return; }
+    setFormErr(null);
+    setSendingRelay(true);
+    const { status, data } = await call("POST", "/brain/cards", {
+      title: `REPORT → ${toV}: ${type} — ${fromV}`,
+      project: toV,
+      content: `FROM CCC: ${fromV}\nTYPE: ${type}\n\n${msgV}\n\nSTATUS: open\nCREATED: ${new Date().toISOString()}`,
+    }).catch(() => ({ status: 0, data: null }));
+    setSendingRelay(false);
+    if (status === 200 || status === 201) {
+      showToast(`Sent to ${toV}`, true);
+      setMessage("");
+      fetchCards();
+    } else {
+      const detail = data?.detail;
+      const msg = detail ? `: ${Array.isArray(detail) ? detail.map(d => d.msg).join(", ") : detail}` : "";
+      setFormErr(`Send failed — HTTP ${status}${msg}`);
+    }
+  };
+
+  const onContinue = async (r) => {
+    const body = (r.card.content ?? "").slice(0, 500);
+    const text = `Resume CCC task "${r.task}" for ${r.lane}. Last status: ${r.status}.\n\n${body}`;
+    const ok = await copyText(text);
+    showToast(ok ? "Copied — paste into a new Claude-in-Chrome tab" : "Copy failed — clipboard blocked", ok);
+  };
+
+  return (
+    <div className="lib-wrap">
+      {/* SECTION 1 — Relay */}
+      <div className="ccc-section">
+        <div className="ccc-section-title">📡 Relay <span className="ccc-section-sub">Claude-in-Chrome → SC report</span></div>
+        <form onSubmit={sendRelay} className="ccc-form">
+          <div className="lib-controls">
+            <input
+              className="lib-search"
+              placeholder="To SC (lane slug)"
+              list="ccc-lane-list"
+              value={to}
+              onChange={e => setTo(e.target.value)}
+            />
+            <datalist id="ccc-lane-list">
+              {laneOptions.map(p => <option key={p} value={p} />)}
+            </datalist>
+            <input
+              className="lib-search"
+              placeholder="From / task"
+              value={from}
+              onChange={e => setFrom(e.target.value)}
+            />
+            <select className="lib-select" value={type} onChange={e => setType(e.target.value)}>
+              {CCC_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <textarea
+            className="lib-search ccc-textarea"
+            placeholder="Message"
+            rows={5}
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+            <button type="submit" className="btn-sm btn-primary" disabled={sendingRelay}>
+              {sendingRelay ? <span className="spinner" /> : "Send"}
+            </button>
+            {formErr && <span className="error-txt">{formErr}</span>}
+          </div>
+        </form>
+      </div>
+
+      {/* SECTION 2 — CCC Sessions board */}
+      <div className="ccc-section">
+        <div className="lib-mode-toggle">
+          <div className="ccc-section-title" style={{ margin: 0 }}>🧭 CCC Sessions</div>
+          <button className="btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={fetchCards} disabled={loading}>
+            {loading ? <span className="spinner" /> : "↻ Refresh"}
+          </button>
+        </div>
+
+        <div className="lib-controls">
+          <input
+            className="lib-search"
+            placeholder="Search lane, task, content…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          <select className="lib-select" value={laneFilter} onChange={e => setLaneFilter(e.target.value)}>
+            <option value="All">All lanes</option>
+            {boardLanes.map(l => <option key={l} value={l}>{l}</option>)}
+          </select>
+          <select className="lib-select" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            {CCC_STATUS_FILTERS.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+
+        {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
+        <div className="lib-count-row">
+          {loading && rows.length === 0 ? "Loading…" : `Showing ${filtered.length} of ${rows.length} CCC card${rows.length !== 1 ? "s" : ""} · auto-refresh 30s`}
+        </div>
+
+        {!loading && !err && filtered.length === 0 && (
+          <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>No CCC sessions found</div>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="ccc-table-wrap">
+            <table className="ccc-table">
+              <thead>
+                <tr>
+                  <th>Lane</th><th>Task</th><th>Type</th><th>Status</th><th>Last update</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(r => {
+                  const isOpen = expanded === r.id;
+                  return [
+                    <tr key={r.id}>
+                      <td><span className="tag">{r.lane}</span></td>
+                      <td className="ccc-task" title={r.card.title}>{r.task}</td>
+                      <td><span className="tag dim">{r.type}</span></td>
+                      <td><span className={`tag ${cccStatusClass(r.status)}`}>{r.status}</span></td>
+                      <td style={{ color: "var(--text-dim)", whiteSpace: "nowrap" }} title={r.ts ? new Date(r.ts).toLocaleString() : ""}>{ago(r.ts)}</td>
+                      <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                        <button className="btn-sm btn-secondary" onClick={() => setExpanded(e => e === r.id ? null : r.id)}>
+                          {isOpen ? "Hide" : "View"}
+                        </button>{" "}
+                        <button className="btn-sm btn-cyan" onClick={() => onContinue(r)}>Continue</button>
+                      </td>
+                    </tr>,
+                    isOpen && (
+                      <tr key={`${r.id}-x`}>
+                        <td colSpan={6}>
+                          <div className="lib-card-expanded" style={{ marginTop: 0 }}>
+                            <div className="lib-card-title" style={{ whiteSpace: "normal" }}>{r.card.title ?? "(no title)"}</div>
+                            <div className="lib-card-full-content">{r.card.content ?? "(no content)"}</div>
+                            <div className="lib-card-ts">
+                              ID: {r.card.id ?? "—"} · Updated: {r.ts ? new Date(r.ts).toLocaleString() : "—"}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ),
+                  ];
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {toast && (
+        <div className={`ccc-toast ${toast.ok ? "green" : "red"}`}>
+          {toast.ok ? "✓ " : "✗ "}{toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Help tab
 // ---------------------------------------------------------------------------
 function HelpTab({ targetSection, onClearTarget, onStartTour }) {
@@ -2405,7 +2775,7 @@ export default function KJCockpit() {
   const [gwKey, setGwKey]       = useState(() => sessionStorage.getItem(GW_SESSION_KEY) ?? "");
   const [wrongKey, setWrongKey] = useState(false);
   const [gwOk, setGwOk]         = useState(null);
-  const [activeTab, setActiveTab] = useState("Dashboard");
+  const [activeTab, setActiveTab] = useState(() => (/[?&#]to=/.test(window.location.hash || "") ? "CCC" : "Dashboard"));
 
   const [waitingItems, setWaitingItems]     = useState([]);
   const [waitingLoading, setWaitingLoading] = useState(false);
@@ -2674,6 +3044,9 @@ export default function KJCockpit() {
           )}
           {activeTab === "Library" && (
             <LibraryTab call={call} />
+          )}
+          {activeTab === "CCC" && (
+            <CCCTab call={call} />
           )}
           {activeTab === "Help" && (
             <HelpTab
