@@ -107,7 +107,7 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Help"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Progress", "Help"];
 
 // FYI heuristic patterns for approvals split
 const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
@@ -231,6 +231,11 @@ const HELP_SECTIONS = [
     id: "CCC",
     title: "CCC",
     body: "Claude-in-Chrome relay and sessions board.\n\n1. Relay: fill To SC (lane slug), From / task, Type and Message, then Send. It saves a REPORT card addressed to that lane. Link straight in with #?to=<lane>&from=<task> to prefill.\n2. CCC Sessions: every SESSION / REPORT card and any card from CCC, with lane, status and search filters. Auto-refreshes every 30s.\n3. View expands the full card. Continue copies a resume prompt to paste into a new Claude-in-Chrome tab.",
+  },
+  {
+    id: "Progress",
+    title: "Progress",
+    body: "Per-product build progress, one row per PROGRESS card. Tiles roll up overall %, product count, on track and blocked. Filter by status or search, sort by % or name, click a row for full detail. Auto-refreshes every 60s.",
   },
 ];
 
@@ -967,6 +972,26 @@ option { background: var(--bg); }
 }
 .ccc-toast.green { background: var(--green-bg); color: var(--green); }
 .ccc-toast.red   { background: var(--red-bg);   color: var(--red); }
+
+/* PROGRESS TAB */
+.prog-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.prog-tile { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; }
+.prog-tile-val { font-family: var(--font-body); font-weight: 700; font-size: 24px; color: var(--heading); }
+.prog-tile-val.green { color: var(--green); }
+.prog-tile-val.red { color: var(--red); }
+.prog-tile-lbl { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.prog-chip { font-family: var(--font-body); font-size: 12px; padding: 4px 10px; border-radius: var(--radius-btn); border: 1px solid var(--border); background: transparent; color: var(--text-dim); cursor: pointer; }
+.prog-chip.active { background: rgba(124,108,240,0.15); border-color: var(--violet); color: var(--violet); }
+.prog-row { border-bottom: 1px solid var(--border); padding: 10px 0; cursor: pointer; }
+.prog-row-head { display: grid; grid-template-columns: 180px 130px 1fr 48px 90px; gap: 10px; align-items: center; font-family: var(--font-body); font-size: 12px; }
+.prog-name { color: var(--heading); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.prog-fill { height: 100%; background: var(--violet); border-radius: 4px; }
+.prog-fill.green { background: var(--green); }
+.prog-fill.amber { background: var(--amber); }
+.prog-fill.red { background: var(--red); }
+.prog-line { font-family: var(--font-body); font-size: 11px; color: var(--text-dim); margin-top: 5px; }
+@media (max-width: 720px) { .prog-tiles { grid-template-columns: repeat(2, 1fr); } .prog-row-head { grid-template-columns: 1fr 1fr; } }
 
 .lib-logs-section { margin-top: 12px; }
 .lib-logs-title {
@@ -2374,6 +2399,154 @@ function LibraryTab({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// Progress tab
+// ---------------------------------------------------------------------------
+const PROG_STATUSES = ["on track", "at risk", "blocked"];
+
+function progStatusClass(s) {
+  if (s === "on track") return "green";
+  if (s === "blocked") return "red";
+  return "amber";
+}
+
+function parseProgress(c) {
+  const f = (k) => cccField(c.content, k);
+  const pct = parseFloat(String(f("PCT")).replace(/[^0-9.]/g, ""));
+  return {
+    card: c,
+    id: c.id ?? c.title ?? "",
+    name: (c.title ?? "").replace(/^PROGRESS\s*→\s*/, "").trim() || "(unnamed)",
+    pct: Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0,
+    status: (f("STATUS") || "on track").toLowerCase(),
+    phase: f("PHASE"),
+    now: f("NOW"),
+    next: f("NEXT"),
+    blockedOn: f("BLOCKED_ON"),
+    updated: f("UPDATED") || cccTs(c),
+  };
+}
+
+function ProgressTab({ call }) {
+  const [cards, setCards] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusSel, setStatusSel] = useState(null);
+  const [sortBy, setSortBy] = useState("pct");
+  const [expanded, setExpanded] = useState(null);
+
+  const fetchCards = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const { status, data } = await call("GET", "/brain/cards?title=PROGRESS&limit=200").catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status === 200) {
+      const arr = Array.isArray(data) ? data : (data?.cards ?? []);
+      // Gateway may ignore ?title, so always filter client-side too.
+      setCards(arr.filter(c => (c.title ?? "").startsWith("PROGRESS → ")));
+    } else {
+      const detail = data?.detail;
+      const msg = detail ? `: ${Array.isArray(detail) ? detail.map(d => d.msg).join(", ") : detail}` : "";
+      setErr(`HTTP ${status}${msg}`);
+    }
+  }, [call]);
+
+  useEffect(() => {
+    fetchCards();
+    const id = setInterval(fetchCards, 60000);
+    return () => clearInterval(id);
+  }, [fetchCards]);
+
+  const rows = useMemo(() => {
+    const seen = new Set();
+    return cards.filter(c => (seen.has(c.title) ? false : (seen.add(c.title), true))).map(parseProgress);
+  }, [cards]);
+
+  const tiles = useMemo(() => ({
+    overall: rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0,
+    products: rows.length,
+    onTrack: rows.filter(r => r.status === "on track").length,
+    blocked: rows.filter(r => r.status === "blocked").length,
+  }), [rows]);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const out = rows.filter(r => {
+      if (statusSel && r.status !== statusSel) return false;
+      if (q && !`${r.name} ${r.phase} ${r.now} ${r.next} ${r.blockedOn}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    out.sort(sortBy === "name" ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+    return out;
+  }, [rows, search, statusSel, sortBy]);
+
+  return (
+    <div>
+      <div className="prog-tiles">
+        <div className="prog-tile"><div className="prog-tile-val">{tiles.overall}%</div><div className="prog-tile-lbl">Overall</div></div>
+        <div className="prog-tile"><div className="prog-tile-val">{tiles.products}</div><div className="prog-tile-lbl">Products</div></div>
+        <div className="prog-tile"><div className="prog-tile-val green">{tiles.onTrack}</div><div className="prog-tile-lbl">On track</div></div>
+        <div className="prog-tile"><div className="prog-tile-val red">{tiles.blocked}</div><div className="prog-tile-lbl">Blocked</div></div>
+      </div>
+
+      <div className="ccc-section">
+        <div className="lib-mode-toggle">
+          <div className="ccc-section-title" style={{ margin: 0 }}>📈 Progress</div>
+          <button className="btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={fetchCards} disabled={loading}>
+            {loading ? <span className="spinner" /> : "↻ Refresh"}
+          </button>
+        </div>
+
+        <div className="lib-controls">
+          <input className="lib-search" placeholder="Search product, phase, now, next…" value={search} onChange={e => setSearch(e.target.value)} />
+          {PROG_STATUSES.map(s => (
+            <button key={s} className={`prog-chip${statusSel === s ? " active" : ""}`} onClick={() => setStatusSel(cur => cur === s ? null : s)}>{s}</button>
+          ))}
+          <button className="prog-chip" onClick={() => setSortBy(m => m === "pct" ? "name" : "pct")}>
+            Sort: {sortBy === "pct" ? "% desc" : "name"}
+          </button>
+        </div>
+
+        {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
+        <div className="lib-count-row">
+          {loading && rows.length === 0 ? "Loading…" : `Showing ${visible.length} of ${rows.length} product${rows.length !== 1 ? "s" : ""} · auto-refresh 60s`}
+        </div>
+
+        {!loading && !err && rows.length === 0 && (
+          <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>First nightly run is 12:36 AM.</div>
+        )}
+
+        {visible.map(r => {
+          const isOpen = expanded === r.id;
+          const cls = progStatusClass(r.status);
+          return (
+            <div key={r.id} className="prog-row" onClick={() => setExpanded(e => e === r.id ? null : r.id)}>
+              <div className="prog-row-head">
+                <div className="prog-name" title={r.name}>{r.name}</div>
+                <div style={{ color: "var(--text-dim)" }}>{r.phase || "—"}</div>
+                <div className="prog-track"><div className={`prog-fill ${cls}`} style={{ width: `${r.pct}%` }} /></div>
+                <div style={{ color: "var(--heading)", fontWeight: 600 }}>{Math.round(r.pct)}%</div>
+                <div><span className={`tag ${cls}`}>{r.status}</span></div>
+              </div>
+              <div className="prog-line">
+                {r.now && <>NOW: {r.now} </>}{r.next && <>· NEXT: {r.next} </>}{r.blockedOn && r.blockedOn.toLowerCase() !== "none" && <>· BLOCKED_ON: {r.blockedOn} </>}
+                {r.updated && <>· Updated {ago(r.updated)}</>}
+              </div>
+              {isOpen && (
+                <div className="lib-card-expanded" style={{ marginTop: 8 }} onClick={e => e.stopPropagation()}>
+                  <div className="lib-card-title" style={{ whiteSpace: "normal" }}>{r.card.title}</div>
+                  <div className="lib-card-full-content">{r.card.content ?? "(no content)"}</div>
+                  <div className="lib-card-ts">ID: {r.card.id ?? "—"} · Updated: {cccTs(r.card) ? new Date(cccTs(r.card)).toLocaleString() : "—"}</div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // CCC tab helpers — Claude-in-Chrome relay + sessions board
 // ---------------------------------------------------------------------------
 const CCC_TYPES = ["result", "question", "blocked"];
@@ -2478,7 +2651,7 @@ function CCCTab({ call }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
   const [laneFilter, setLaneFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("open");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState(null);
 
@@ -3047,6 +3220,9 @@ export default function KJCockpit() {
           )}
           {activeTab === "CCC" && (
             <CCCTab call={call} />
+          )}
+          {activeTab === "Progress" && (
+            <ProgressTab call={call} />
           )}
           {activeTab === "Help" && (
             <HelpTab
