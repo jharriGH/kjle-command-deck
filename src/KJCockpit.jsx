@@ -116,6 +116,14 @@ const isFyi = (title) => {
   return FYI_PATTERNS.some(p => low.includes(p));
 };
 
+// action_type from gateway: "auto" | "needs_jim" | "fyi". Absent (older gateway) => "needs_jim".
+const apvActionType = (it) => {
+  const a = (it?.action_type ?? "").toString().toLowerCase();
+  return a === "auto" || a === "fyi" || a === "needs_jim" ? a : "needs_jim";
+};
+// Server action_type wins when present; otherwise fall back to the title heuristic.
+const isFyiItem = (it) => (it?.action_type ? apvActionType(it) === "fyi" : isFyi(it?.title));
+
 // ---------------------------------------------------------------------------
 // Tour steps
 // ---------------------------------------------------------------------------
@@ -973,6 +981,15 @@ option { background: var(--bg); }
 .ccc-toast.green { background: var(--green-bg); color: var(--green); }
 .ccc-toast.red   { background: var(--red-bg);   color: var(--red); }
 
+/* APPROVALS: action badges + step box */
+.apv-badge { font-family: var(--font-body); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+.apv-badge.auto { background: var(--green-bg); color: var(--green); }
+.apv-badge.needs_jim { background: var(--amber-bg); color: var(--amber); }
+.apv-badge.fyi { background: var(--border); color: var(--text-dim); }
+.apv-step { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.apv-step-box { flex: 1; font-family: var(--font-mono); font-size: 12px; color: var(--heading); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 8px 10px; white-space: pre-wrap; word-break: break-word; }
+.apv-step-box.empty { color: var(--text-dim); font-family: var(--font-body); }
+
 /* PROGRESS TAB */
 .prog-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
 .prog-tile { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; }
@@ -1310,9 +1327,19 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
   const [sending, setSending] = useState(false);
   const [flash, setFlash] = useState(null);
   const [sendFlash, setSendFlash] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+  const showToast = (msg, ok = true) => {
+    setToast({ msg, ok });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 4000);
+  };
 
   const id = item.id ?? item.title ?? "";
   const title = item.title ?? id;
+  const actionType = apvActionType(item);
+  const step = (item.step ?? "").toString().trim();
 
   const respond = async (action) => {
     setActing(true);
@@ -1328,6 +1355,32 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
     } else {
       setFlash({ ok: false, msg: "Failed — retry" });
     }
+  };
+
+  const approveRun = async () => {
+    setActing(true);
+    setFlash(null);
+    const { status, data } = await call("POST", "/brain/approve-run", { title }).catch(() => ({ status: 0, data: null }));
+    if (status === 404) {
+      // Older gateway without the route: fall back to the normal approve call.
+      setActing(false);
+      showToast("approve-run not available, used normal approve", true);
+      await respond("approve");
+      return;
+    }
+    setActing(false);
+    if (status === 200) {
+      const result = String(data?.result ?? data?.outcome ?? data?.status ?? "recorded-only");
+      showToast(`Approve & run: ${result}`, !/block/i.test(result));
+      if (!/block/i.test(result)) onRefresh();
+    } else {
+      setFlash({ ok: false, msg: `Approve & run failed (HTTP ${status})` });
+    }
+  };
+
+  const copyStep = async () => {
+    const ok = await copyText(step);
+    showToast(ok ? "Step copied" : "Copy failed", ok);
   };
 
   const sendMessage = async () => {
@@ -1364,7 +1417,22 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
         {item.project && <span className="tag amber">{item.project}</span>}
         <span className="apv-age">{ago(item.created_at)}</span>
         <span className="tag dim">{item.type ?? "pending"}</span>
+        <span className={`apv-badge ${actionType}`}>
+          {actionType === "auto" ? "✓ auto — nothing more from you" : actionType === "fyi" ? "FYI" : "✋ needs your step"}
+        </span>
       </div>
+      {actionType === "needs_jim" && (
+        <div className="apv-step">
+          {step ? (
+            <>
+              <div className="apv-step-box">{step}</div>
+              <button className="btn-sm btn-secondary" onClick={copyStep}>Copy</button>
+            </>
+          ) : (
+            <div className="apv-step-box empty">Step: ask the lane SC for the exact command.</div>
+          )}
+        </div>
+      )}
       <div className="apv-actions">
         <textarea
           className="apv-msg-input"
@@ -1386,6 +1454,11 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
             onClick={() => respond("approve")}>
             {acting ? "…" : "✓ Approve"}
           </button>
+          {actionType === "auto" && (
+            <button className="btn-sm btn-cyan" disabled={isBusy} onClick={approveRun}>
+              {acting ? "…" : "▶ Approve & run"}
+            </button>
+          )}
           <button className="btn-sm btn-deny" disabled={isBusy}
             onClick={() => respond("deny")}>
             {acting ? "…" : "✗ Deny"}
@@ -1400,6 +1473,7 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
           {flash.ok ? "✓ " : "✗ "}{flash.msg}
         </div>
       )}
+      {toast && <div className={`ccc-toast ${toast.ok ? "green" : "red"}`}>{toast.msg}</div>}
     </div>
   );
 }
@@ -1410,8 +1484,8 @@ function ApvCard({ item, call, onRefresh, isFyiCard = false }) {
 function ApprovalsView({ items, loading, onRefresh, err, call, onHelp }) {
   const [fyiOpen, setFyiOpen] = useState(false);
 
-  const decisionItems = items.filter(it => !isFyi(it.title));
-  const fyiItems      = items.filter(it =>  isFyi(it.title));
+  const decisionItems = items.filter(it => !isFyiItem(it));
+  const fyiItems      = items.filter(it =>  isFyiItem(it));
 
   return (
     <div className="apv-wrap" data-tour="approvals-wrap">
@@ -3078,7 +3152,7 @@ export default function KJCockpit() {
 
   const gwStatusColor = gwOk === true ? "var(--green)" : gwOk === false ? "var(--red)" : "var(--amber)";
   const gwStatusText  = gwOk === true ? "Online" : gwOk === false ? "Offline" : "Checking";
-  const decisionCount = waitingItems.filter(it => !isFyi(it.title)).length;
+  const decisionCount = waitingItems.filter(it => !isFyiItem(it)).length;
   const approvalsBadge = decisionCount > 0 ? `Approvals (${decisionCount})` : "Approvals";
 
   const autoReplier = useMemo(() => {
