@@ -107,7 +107,9 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Progress", "Help"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Progress", "Ask Brain", "Memories", "Help"];
+const PROG_MILESTONE_KEY = "kje_prog_last_overall";   // localStorage: last seen Overall Progress %
+const NUDGE_LOG_KEY = "kje_nudge_log";                // sessionStorage: recent nudges
 
 // FYI heuristic patterns for approvals split
 const FYI_PATTERNS = ["standup", "session", "build_state", "build state", "report", "digest"];
@@ -203,47 +205,67 @@ const HELP_SECTIONS = [
   {
     id: "Dashboard",
     title: "Dashboard",
-    body: "Your home view. Shows the status strip (service health, today's cost, waiting and error counts) at the top, then your top 3 pending approvals and recent Brain activity side by side.",
+    body: "Your home view.\n\n• Status strip: Gateway / Brain / Dispatch / Sender health, today's cost, Waiting and Errors counts.\n• Auto-responder dot: green = mail auto-responder ran in the last 10 min, amber = 10-20 min, red = older. Shows replies sent today.\n• Waiting on you: your top pending approvals with quick ✓ / ✗.\n• Recent Activity: the latest Brain log lines.\n• Auto-Replies: the most recent replies the auto-responder sent back to SC lanes.",
   },
   {
     id: "Approvals",
     title: "Approvals",
-    body: "Items waiting on your decision, in two sections:\n\n⛔ Needs your decision — Approve (green ✓) to proceed, Deny (red ✗) to hold.\n\n👀 FYI / acknowledge — Informational digests. Click “▼ show” to expand.\n\nThe message box in each card lets you type a note and Send it directly to the SC lane. The card stays open so you can follow up. Approve/Deny also closes the card.",
+    body: "Everything waiting on you, split into ⛔ Needs your decision and 👀 FYI.\n\n• Badges: '✓ auto — nothing more from you' = a safe, pre-approved step the system can run itself. '✋ needs your step' = something only you can do or decide. FYI = read and acknowledge.\n• Step box: shows the exact next step for that item, with a Copy button.\n• Approve & run: only ✓ auto items actually run a command. Approving any other item just records your yes and closes the card — nothing executes.\n• Deny holds it. Type a note and Send to reply to that lane without closing the card.",
   },
   {
     id: "Mail",
     title: "Mail",
-    body: "Brain Cards: HANDOFF and REPORT messages between your SC agents. Use the project filter to narrow by project slug. Cards refresh every 30 seconds.",
+    body: "HANDOFF and REPORT cards between your SC lanes. Filter by project slug; refreshes every 30s.\n\n📣 Nudge SC: pick one or more lanes and press \"Nudge — check & reply now\". That lane does an immediate reply-only check of its mailbox instead of waiting for its next cycle. A running list shows who you nudged and when.\n\nAuto-Replies at the bottom shows what the auto-responder sent.",
   },
   {
     id: "Activity",
     title: "Activity",
-    body: "A live feed of Brain log entries — what your SC agents just did, tagged by project and log level (INFO, WARN, ERROR). Refreshes every 30 seconds. Click ↻ for an immediate refresh.",
+    body: "Live feed of Brain log entries: what your SC lanes just did, tagged by project and level (INFO, WARN, ERROR). Refreshes every 30s; ↻ for now.",
   },
   {
     id: "Vault",
     title: "Vault",
-    body: "Secret manager for all Empire projects.\n\n1. Search or click a project in the grid to load its keys.\n2. Click Reveal next to any key to show its value.\n3. Copy the value or Hide it when done.\n4. Use the Add to Vault form to store new variables (project, service, key name, value).",
+    body: "Secret manager for every Empire project.\n\n1. Search or click a project to load its keys.\n2. Reveal shows a value; Copy or Hide when done.\n3. Add to Vault stores a new variable (project, service, key name, value).",
   },
   {
     id: "Products",
     title: "Products",
-    body: "A searchable directory of every Empire site, portal, admin panel, and backend service. Click any tile to open in a new tab. Use the search bar to filter by name or URL. Services (orange tiles) are Render-hosted APIs.",
+    body: "Searchable directory of every Empire site, portal, admin panel and backend service. Click a tile to open it in a new tab. Orange tiles are Render-hosted APIs.",
   },
   {
     id: "Commands",
     title: "Commands",
-    body: "One-click Brain tasks: each button sends a pre-filled HANDOFF card to the right SC agent. A confirmation dialog appears before sending. After sending, a status message confirms success or shows the HTTP error code.",
+    body: "One-click Brain tasks. Each button sends a pre-filled HANDOFF card to the right SC lane after you confirm. A status line shows success or the HTTP error.",
+  },
+  {
+    id: "Library",
+    title: "Library",
+    body: "Search every Brain card by title or content, filter by type (Sessions, Standups, Build states, Handoffs, Reports, Vault). Switch to the Sessions view to browse session cards on a board. Click a card to read it in full.",
   },
   {
     id: "CCC",
     title: "CCC",
-    body: "Claude-in-Chrome relay and sessions board.\n\n1. Relay: fill To SC (lane slug), From / task, Type and Message, then Send. It saves a REPORT card addressed to that lane. Link straight in with #?to=<lane>&from=<task> to prefill.\n2. CCC Sessions: every SESSION / REPORT card and any card from CCC, with lane, status and search filters. Auto-refreshes every 30s.\n3. View expands the full card. Continue copies a resume prompt to paste into a new Claude-in-Chrome tab.",
+    body: "Claude-in-Chrome relay and sessions board.\n\n• Relay: fill To SC (lane slug), From / task, Type and Message, then Send. Link in with #?to=<lane>&from=<task> to prefill.\n• CCC Sessions: every SESSION / REPORT card and anything from CCC, with lane, status and search filters. View expands a card; Continue copies a resume prompt for a new Claude-in-Chrome tab.",
   },
   {
     id: "Progress",
     title: "Progress",
-    body: "Per-product build progress, one row per PROGRESS card. Tiles roll up overall %, product count, on track and blocked. Filter by status or search, sort by % or name, click a row for full detail. Auto-refreshes every 60s.",
+    body: "Per-product build progress, one row per PROGRESS card, refreshed by the nightly run. Tiles roll up Overall %, product count, on track and blocked. Filter by status, search, sort by % or name, click a row for detail. Crossing 25 / 50 / 75 / 100% overall earns a confetti burst.",
+  },
+  {
+    id: "Ask Brain",
+    title: "Ask Brain",
+    body: "Ask a plain-English question about the Empire. Enter sends, Shift+Enter adds a new line. The answer is built server-side from your Brain (cards + memories), and a Sources list shows exactly which cards and memories it used, so you can check it.",
+  },
+  {
+    id: "Memories",
+    title: "Memories",
+    body: "Browse and search Brain memories, newest first. Type to search, pick a project to narrow it, and use Load more for long lists. Each row shows the memory text, its tags, project and date.",
+  },
+  {
+    id: "How it works",
+    title: "How it works",
+    body: "• CCC loop: a relay message is saved as a REPORT card in that lane's mailbox. The SC's mail auto-responder picks it up on its next cycle (or right away if you Nudge it) and posts a reply card you'll see in Mail, Auto-Replies and the CCC board.\n• Approvals badges: only ✓ auto items run anything on Approve & run; ✋ needs-your-step and FYI items never run a command when approved.\n• Nudge: asks the selected lanes for an immediate reply-only mailbox check. Reply-only: it answers open mail and doesn't start new work.\n• Ask Brain: the question goes to the gateway, which searches your Brain and writes the answer. Your gateway key never leaves this browser tab.\n• 👑 Easter egg: click the crown in the top bar any time you feel like celebrating.",
   },
 ];
 
@@ -981,6 +1003,34 @@ option { background: var(--bg); }
 .ccc-toast.green { background: var(--green-bg); color: var(--green); }
 .ccc-toast.red   { background: var(--red-bg);   color: var(--red); }
 
+/* FUN LAYER: mount animations + confetti */
+@keyframes kj-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tab-anim { animation: kj-in 0.28s ease both; }
+.row-item, .ccc-section, .prog-row, .help-section, .mem-row { animation: kj-in 0.32s ease both; }
+.confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10000; }
+.crown-btn { background: none; border: none; cursor: pointer; font-size: 18px; line-height: 1; padding: 0; transition: transform 0.2s ease; }
+.crown-btn:hover { transform: rotate(-12deg) scale(1.15); }
+@media (prefers-reduced-motion: reduce) {
+  .tab-anim, .row-item, .ccc-section, .prog-row, .help-section, .mem-row { animation: none !important; }
+  .crown-btn, .crown-btn:hover { transition: none; transform: none; }
+}
+
+/* NUDGE SC */
+.nudge-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; margin-bottom: 12px; }
+.nudge-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.nudge-chip { font-family: var(--font-body); font-size: 12px; padding: 3px 10px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: transparent; color: var(--text-dim); cursor: pointer; }
+.nudge-chip.on { background: var(--violet); border-color: var(--violet); color: #fff; }
+.nudge-log { margin-top: 8px; font-size: 11px; color: var(--text-dim); font-family: var(--font-mono); max-height: 90px; overflow-y: auto; }
+
+/* ASK BRAIN + MEMORIES */
+.ask-answer { white-space: pre-wrap; font-size: 13px; line-height: 1.65; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 12px 14px; margin-top: 12px; }
+.ask-src { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+.ask-src:last-child { border-bottom: none; }
+.mem-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.mem-row:last-child { border-bottom: none; }
+.mem-text { font-size: 13px; color: var(--heading); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.mem-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; font-size: 11px; color: var(--text-dim); }
+
 /* APPROVALS: action badges + step box */
 .apv-badge { font-family: var(--font-body); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 .apv-badge.auto { background: var(--green-bg); color: var(--green); }
@@ -1566,6 +1616,7 @@ function MailPanel({ call, onHelp }) {
     <div className="full-tab-panel" data-tour="mail-panel">
       <Panel label="Mail · Brain Cards" badge="30s" badgeClass="amber"
         style={{ flex: 1, minHeight: 0 }} refreshing={loading} onHelp={onHelp}>
+        <NudgePanel call={call} />
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           <input className="compose-input" style={{ flex: 1 }}
             placeholder="Filter project…" value={proj} onChange={e => setProj(e.target.value)} />
@@ -2500,7 +2551,7 @@ function parseProgress(c) {
   };
 }
 
-function ProgressTab({ call }) {
+function ProgressTab({ call, onCelebrate }) {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
@@ -2541,6 +2592,18 @@ function ProgressTab({ call }) {
     onTrack: rows.filter(r => r.status === "on track").length,
     blocked: rows.filter(r => r.status === "blocked").length,
   }), [rows]);
+
+  // Confetti when Overall Progress crosses 25 / 50 / 75 / 100 (remembered per browser)
+  useEffect(() => {
+    if (!rows.length) return;
+    const cur = tiles.overall;
+    let prev = null;
+    try { const v = localStorage.getItem(PROG_MILESTONE_KEY); prev = v == null ? null : Number(v); } catch {}
+    if (prev != null && !Number.isNaN(prev) && [25, 50, 75, 100].some(m => prev < m && cur >= m)) {
+      onCelebrate?.();
+    }
+    try { localStorage.setItem(PROG_MILESTONE_KEY, String(cur)); } catch {}
+  }, [rows.length, tiles.overall]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -2956,6 +3019,401 @@ function CCCTab({ call }) {
 }
 
 // ---------------------------------------------------------------------------
+// FUN layer — tiny self-contained confetti (canvas, no libraries)
+// ---------------------------------------------------------------------------
+const prefersReducedMotion = () => {
+  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
+};
+
+function Confetti({ shot }) {
+  const canvasRef = useRef(null);
+  const rafRef = useRef(null);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    if (!shot) return;
+    if (prefersReducedMotion()) return;
+    setActive(true);
+  }, [shot]);
+
+  useEffect(() => {
+    if (!active) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.scale(dpr, dpr);
+    const colors = ["#7C6CF0", "#D9A441", "#3FB950", "#4A90D9", "#E6EDF3", "#F2C94C"];
+    const parts = [];
+    const origins = [{ x: W * 0.5, y: H * 0.32 }, { x: W * 0.2, y: H * 0.45 }, { x: W * 0.8, y: H * 0.45 }];
+    origins.forEach(o => {
+      for (let i = 0; i < 45; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
+        const v = 6 + Math.random() * 8;
+        parts.push({
+          x: o.x, y: o.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+          w: 5 + Math.random() * 5, h: 8 + Math.random() * 6,
+          r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+          c: colors[(Math.random() * colors.length) | 0],
+        });
+      }
+    });
+    const start = performance.now();
+    const DURATION = 2200;
+    const tick = (now) => {
+      const t = now - start;
+      ctx.clearRect(0, 0, W, H);
+      const fade = t > DURATION - 600 ? Math.max(0, (DURATION - t) / 600) : 1;
+      ctx.globalAlpha = fade;
+      parts.forEach(p => {
+        p.vy += 0.28; p.vx *= 0.985; p.vy *= 0.985;
+        p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 1.7)) + 1);
+        ctx.restore();
+      });
+      if (t < DURATION) rafRef.current = requestAnimationFrame(tick);
+      else setActive(false);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [active, shot]);
+
+  if (!active) return null;
+  return <canvas ref={canvasRef} className="confetti-canvas" aria-hidden="true" />;
+}
+
+// ---------------------------------------------------------------------------
+// Small shared helpers for the new tabs
+// ---------------------------------------------------------------------------
+function gwErrMsg(status, data) {
+  const detail = data?.error ?? data?.detail ?? data?.message;
+  const msg = detail ? `: ${Array.isArray(detail) ? detail.map(d => d?.msg ?? String(d)).join(", ") : (typeof detail === "string" ? detail : JSON.stringify(detail))}` : "";
+  return `HTTP ${status}${msg}`;
+}
+
+function useTimedToast(ms = 4000) {
+  const [toast, setToast] = useState(null);
+  const timer = useRef(null);
+  const show = useCallback((msg, ok = true) => {
+    setToast({ msg, ok });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(null), ms);
+  }, [ms]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const node = toast ? (
+    <div className={`ccc-toast ${toast.ok ? "green" : "red"}`}>{toast.ok ? "✓ " : "✗ "}{toast.msg}</div>
+  ) : null;
+  return [show, node];
+}
+
+const laneName = (x) => (typeof x === "string" ? x : (x?.lane ?? x?.project ?? x?.slug ?? ""));
+const laneWithReason = (x) => {
+  if (typeof x === "string") return x;
+  const n = laneName(x);
+  return x?.reason ? `${n} (${x.reason})` : n;
+};
+
+// ---------------------------------------------------------------------------
+// Nudge SC — embedded at the top of the Mail tab
+// ---------------------------------------------------------------------------
+function NudgePanel({ call }) {
+  const [slugs, setSlugs] = useState([]);
+  const [selected, setSelected] = useState([]);
+  const [custom, setCustom] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(NUDGE_LOG_KEY) || "[]"); } catch { return []; }
+  });
+  const [showToast, toastNode] = useTimedToast(5000);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { status, data } = await call("GET", "/brain/cards?limit=200").catch(() => ({ status: 0, data: null }));
+      if (!alive || status !== 200) return;
+      const arr = Array.isArray(data) ? data : (data?.cards ?? []);
+      const set = new Set(arr.map(c => (c.project ?? "").trim()).filter(Boolean));
+      setSlugs([...set].sort((a, b) => a.localeCompare(b)));
+    })();
+    return () => { alive = false; };
+  }, [call]);
+
+  const toggle = (slug) => {
+    setErr(null);
+    setSelected(cur => cur.includes(slug) ? cur.filter(s => s !== slug) : [...cur, slug]);
+  };
+
+  const addCustom = () => {
+    const v = custom.trim();
+    if (!v) return;
+    setErr(null);
+    setSelected(cur => cur.includes(v) ? cur : [...cur, v]);
+    if (!slugs.includes(v)) setSlugs(cur => [...cur, v].sort((a, b) => a.localeCompare(b)));
+    setCustom("");
+  };
+
+  const nudge = async () => {
+    if (selected.length === 0) { setErr("Pick at least one lane to nudge."); return; }
+    setErr(null); setBusy(true);
+    const { status, data } = await call("POST", "/brain/nudge", { lanes: selected }).catch(() => ({ status: 0, data: null }));
+    setBusy(false);
+    if (status >= 200 && status < 300 && !data?.error) {
+      const nudgedRaw = data?.nudged ?? data?.lanes ?? data?.sent ?? null;
+      const skippedRaw = data?.skipped ?? [];
+      const nudged = Array.isArray(nudgedRaw) ? nudgedRaw.map(laneName).filter(Boolean) : selected;
+      const skipped = Array.isArray(skippedRaw) ? skippedRaw.map(laneWithReason).filter(Boolean) : [];
+      const msg = `Nudged: ${nudged.length ? nudged.join(", ") : "none"}${skipped.length ? ` · Skipped: ${skipped.join(", ")}` : ""}`;
+      showToast(msg, nudged.length > 0);
+      const now = new Date().toISOString();
+      setLog(cur => {
+        const next = [...nudged.map(l => ({ lane: l, ts: now })), ...cur].slice(0, 30);
+        try { sessionStorage.setItem(NUDGE_LOG_KEY, JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setSelected([]);
+    } else {
+      showToast(`Nudge failed — ${gwErrMsg(status, data)}`, false);
+    }
+  };
+
+  return (
+    <div className="nudge-box">
+      <div className="ccc-section-title" style={{ marginBottom: 2 }}>
+        📣 Nudge SC <span className="ccc-section-sub">immediate reply-only mailbox check</span>
+      </div>
+      <div className="nudge-chips">
+        {slugs.length === 0 && <span className="muted-txt">Loading lanes…</span>}
+        {slugs.map(s => (
+          <button key={s} type="button" className={`nudge-chip${selected.includes(s) ? " on" : ""}`}
+            onClick={() => toggle(s)} aria-pressed={selected.includes(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <input className="compose-input" style={{ flex: "1 1 180px" }} list="nudge-lane-list"
+          placeholder="Other lane slug…" value={custom}
+          onChange={e => setCustom(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} />
+        <datalist id="nudge-lane-list">
+          {slugs.map(s => <option key={s} value={s} />)}
+        </datalist>
+        <button type="button" className="btn-sm btn-secondary" onClick={addCustom}>+ Add</button>
+        <button type="button" className="btn-sm btn-primary" onClick={nudge} disabled={busy}>
+          {busy ? <span className="spinner" /> : `Nudge — check & reply now${selected.length ? ` (${selected.length})` : ""}`}
+        </button>
+      </div>
+      {err && <div className="error-txt" style={{ marginTop: 6 }}>{err}</div>}
+      {log.length > 0 && (
+        <div className="nudge-log">
+          {log.map((l, i) => (
+            <div key={`${l.lane}-${l.ts}-${i}`}>nudged {l.lane} — {new Date(l.ts).toLocaleTimeString()}</div>
+          ))}
+        </div>
+      )}
+      {toastNode}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ask Brain tab
+// ---------------------------------------------------------------------------
+function normSource(src, i) {
+  if (typeof src === "string") return { key: `s${i}`, label: src, kind: "", project: "", id: "" };
+  const kind = src.kind ?? src.type ?? src.source ?? (src.memory || src.memory_id ? "memory" : (src.title ? "card" : ""));
+  const label = src.title ?? src.memory ?? src.text ?? src.content ?? src.snippet ?? JSON.stringify(src);
+  const project = src.project ?? src.metadata?.project ?? "";
+  const id = src.id ?? src.card_id ?? src.memory_id ?? "";
+  const score = typeof src.score === "number" ? src.score : null;
+  return { key: `${id || label}-${i}`, label, kind, project, id, score };
+}
+
+function AskBrainTab({ call, onCelebrate }) {
+  const [question, setQuestion] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+  const [result, setResult] = useState(null);
+  const [asked, setAsked] = useState("");
+
+  const ask = async () => {
+    const q = question.trim();
+    if (!q) { setErr("Type a question first."); return; }
+    if (loading) return;
+    setErr(null); setLoading(true); setResult(null); setAsked(q);
+    const { status, data } = await call("POST", "/brain/ask", { question: q }).catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status >= 200 && status < 300 && data && !data.error) {
+      const answer = data.answer ?? data.response ?? data.text ?? "";
+      const sourcesRaw = data.sources ?? data.citations ?? data.references ?? [];
+      setResult({ answer: answer || "(no answer returned)", sources: Array.isArray(sourcesRaw) ? sourcesRaw.map(normSource) : [] });
+      if (answer) onCelebrate?.();
+    } else if (data?.error) {
+      setErr(typeof data.error === "string" ? data.error : JSON.stringify(data.error));
+    } else {
+      setErr(gwErrMsg(status, data));
+    }
+  };
+
+  const onKey = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
+  };
+
+  return (
+    <div className="lib-wrap">
+      <div className="ccc-section">
+        <div className="ccc-section-title">🧠 Ask Brain <span className="ccc-section-sub">answers from your cards + memories</span></div>
+        <textarea className="lib-search ccc-textarea" rows={3}
+          placeholder="Ask anything about the Empire… (Enter to send, Shift+Enter for a new line)"
+          value={question} onChange={e => { setQuestion(e.target.value); if (err) setErr(null); }} onKeyDown={onKey} />
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+          <button className="btn-sm btn-primary" onClick={ask} disabled={loading}>
+            {loading ? <span className="spinner" /> : "Ask"}
+          </button>
+          {loading && <span className="muted-txt">Thinking through your Brain…</span>}
+          {err && <span className="error-txt">{err}</span>}
+        </div>
+
+        {result && (
+          <>
+            <div className="lib-count-row" style={{ marginTop: 14 }}>Q: {asked}</div>
+            <div className="ask-answer">{result.answer}</div>
+            <div className="ccc-section-title" style={{ marginTop: 14 }}>
+              Sources <span className="ccc-section-sub">{result.sources.length} cited</span>
+            </div>
+            {result.sources.length === 0 && <div className="muted-txt">No sources returned.</div>}
+            {result.sources.map(s => (
+              <div key={s.key} className="ask-src">
+                <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                  {s.kind && <span className={`tag ${s.kind === "memory" ? "dim" : "amber"}`}>{s.kind}</span>}
+                  {s.project && <span className="tag">{s.project}</span>}
+                  {s.id && <span style={{ color: "var(--text-dim)", fontFamily: "var(--font-mono)", fontSize: 11 }}>#{s.id}</span>}
+                  {s.score != null && <span style={{ color: "var(--text-dim)", fontSize: 11, marginLeft: "auto" }}>{s.score.toFixed(2)}</span>}
+                </div>
+                <div style={{ color: "var(--heading)", marginTop: 3, maxHeight: 60, overflow: "hidden" }}>{s.label}</div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Memories tab
+// ---------------------------------------------------------------------------
+const MEM_PAGE = 50;
+
+function normMemory(m, i) {
+  const text = m.memory ?? m.text ?? m.content ?? m.data ?? "";
+  const tagsRaw = m.tags ?? m.metadata?.tags ?? [];
+  const tags = Array.isArray(tagsRaw) ? tagsRaw : (typeof tagsRaw === "string" ? tagsRaw.split(",").map(t => t.trim()).filter(Boolean) : []);
+  const project = m.project ?? m.metadata?.project ?? "";
+  const ts = m.created_at ?? m.updated_at ?? m.timestamp ?? m.metadata?.created_at ?? null;
+  return { id: m.id ?? `m${i}`, text: typeof text === "string" ? text : JSON.stringify(text), tags, project, ts };
+}
+
+function MemoriesTab({ call }) {
+  const [q, setQ] = useState("");
+  const [project, setProject] = useState("");
+  const [debQ, setDebQ] = useState("");
+  const [debProj, setDebProj] = useState("");
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+  const [shown, setShown] = useState(MEM_PAGE);
+  const [knownProjects, setKnownProjects] = useState([]);
+
+  useEffect(() => { const id = setTimeout(() => setDebQ(q.trim()), 400); return () => clearTimeout(id); }, [q]);
+  useEffect(() => { const id = setTimeout(() => setDebProj(project.trim()), 400); return () => clearTimeout(id); }, [project]);
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const path = `/brain/memories?q=${encodeURIComponent(debQ)}&project=${encodeURIComponent(debProj)}&limit=200`;
+    const { status, data } = await call("GET", path).catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status === 200 && !data?.error) {
+      const arr = Array.isArray(data) ? data : (data?.memories ?? data?.results ?? data?.items ?? []);
+      const norm = arr.map(normMemory).sort((a, b) => new Date(b.ts ?? 0) - new Date(a.ts ?? 0));
+      setItems(norm);
+      setShown(MEM_PAGE);
+      setKnownProjects(cur => [...new Set([...cur, ...norm.map(m => m.project).filter(Boolean)])].sort((a, b) => a.localeCompare(b)));
+    } else {
+      setErr(data?.error ? String(data.error) : gwErrMsg(status, data));
+    }
+  }, [call, debQ, debProj]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // Client-side filter on top of the server search (instant while typing)
+  const filtered = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    const pl = project.trim().toLowerCase();
+    return items.filter(m => {
+      if (pl && !(m.project ?? "").toLowerCase().includes(pl)) return false;
+      if (ql && !`${m.text} ${m.tags.join(" ")} ${m.project}`.toLowerCase().includes(ql)) return false;
+      return true;
+    });
+  }, [items, q, project]);
+
+  const visible = filtered.slice(0, shown);
+
+  return (
+    <div className="lib-wrap">
+      <div className="ccc-section">
+        <div className="lib-mode-toggle">
+          <div className="ccc-section-title" style={{ margin: 0 }}>🗂️ Memories</div>
+          <button className="btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={load} disabled={loading}>
+            {loading ? <span className="spinner" /> : "↻ Refresh"}
+          </button>
+        </div>
+        <div className="lib-controls">
+          <input className="lib-search" placeholder="Search memories…" value={q} onChange={e => setQ(e.target.value)} />
+          <input className="lib-search" style={{ maxWidth: 220 }} list="mem-proj-list" placeholder="Project (all)"
+            value={project} onChange={e => setProject(e.target.value)} />
+          <datalist id="mem-proj-list">
+            {knownProjects.map(p => <option key={p} value={p} />)}
+          </datalist>
+        </div>
+        {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
+        <div className="lib-count-row">
+          {loading && items.length === 0 ? "Loading…" : `Showing ${visible.length} of ${filtered.length} memor${filtered.length === 1 ? "y" : "ies"} · newest first`}
+        </div>
+        {!loading && !err && filtered.length === 0 && (
+          <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>
+            {q.trim() ? `No memories match "${q.trim()}"` : "No memories match"}
+          </div>
+        )}
+        {visible.map(m => (
+          <div key={m.id} className="mem-row">
+            <div className="mem-text">{m.text}</div>
+            <div className="mem-meta">
+              {m.project && <span className="tag">{m.project}</span>}
+              {m.tags.map(t => <span key={t} className="tag dim">{t}</span>)}
+              <span style={{ marginLeft: "auto" }}>{m.ts ? new Date(m.ts).toLocaleString() : "—"}</span>
+            </div>
+          </div>
+        ))}
+        {filtered.length > shown && (
+          <div style={{ textAlign: "center", marginTop: 10 }}>
+            <button className="btn-sm btn-secondary" onClick={() => setShown(n => n + MEM_PAGE)}>
+              Load more ({filtered.length - shown} left)
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Help tab
 // ---------------------------------------------------------------------------
 function HelpTab({ targetSection, onClearTarget, onStartTour }) {
@@ -3038,6 +3496,10 @@ export default function KJCockpit() {
 
   // Help tab scroll target
   const [helpSection, setHelpSection] = useState(null);
+
+  // Confetti trigger (increment to fire a burst)
+  const [confettiShot, setConfettiShot] = useState(0);
+  const celebrate = useCallback(() => setConfettiShot(n => n + 1), []);
 
   useEffect(() => {
     if (styleInjected.current) return;
@@ -3183,7 +3645,7 @@ export default function KJCockpit() {
       <div className="topbar">
         <div className="topbar-inner">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 18, lineHeight: 1 }}>👑</span>
+            <button className="crown-btn" onClick={celebrate} title="Celebrate" aria-label="Celebrate">👑</button>
             <span style={{ fontFamily: "var(--font-body)", fontWeight: 700, fontSize: 18, color: "var(--heading)", letterSpacing: "0.02em", lineHeight: 1 }}>
               Brain Cockpit
             </span>
@@ -3244,6 +3706,7 @@ export default function KJCockpit() {
       {/* TAB CONTENT */}
       {gwKey && (
         <div className="tab-content">
+         <div className="tab-anim" key={activeTab}>
           {activeTab === "Dashboard" && (
             <DashboardView
               gwOk={gwOk}
@@ -3296,7 +3759,13 @@ export default function KJCockpit() {
             <CCCTab call={call} />
           )}
           {activeTab === "Progress" && (
-            <ProgressTab call={call} />
+            <ProgressTab call={call} onCelebrate={celebrate} />
+          )}
+          {activeTab === "Ask Brain" && (
+            <AskBrainTab call={call} onCelebrate={celebrate} />
+          )}
+          {activeTab === "Memories" && (
+            <MemoriesTab call={call} />
           )}
           {activeTab === "Help" && (
             <HelpTab
@@ -3305,8 +3774,12 @@ export default function KJCockpit() {
               onStartTour={startTour}
             />
           )}
+         </div>
         </div>
       )}
+
+      {/* CONFETTI */}
+      <Confetti shot={confettiShot} />
 
       {/* BOTTOM BAR */}
       <div className="bbar">
