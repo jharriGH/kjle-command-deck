@@ -3227,12 +3227,47 @@ function NudgePanel({ call }) {
 // ---------------------------------------------------------------------------
 function normSource(src, i) {
   if (typeof src === "string") return { key: `s${i}`, label: src, kind: "", project: "", id: "" };
-  const kind = src.kind ?? src.type ?? src.source ?? (src.memory || src.memory_id ? "memory" : (src.title ? "card" : ""));
+  const titleIsMemory = /^memory\s+[0-9a-f-]{8,}/i.test(src.title ?? "");
+  const kind = src.kind ?? src.type ?? src.source ?? (src.memory || src.memory_id || titleIsMemory ? "memory" : (src.title ? "card" : ""));
   const label = src.title ?? src.memory ?? src.text ?? src.content ?? src.snippet ?? JSON.stringify(src);
   const project = src.project ?? src.metadata?.project ?? "";
-  const id = src.id ?? src.card_id ?? src.memory_id ?? "";
+  // Skip the separate #id when the label already contains it (e.g. "Memory <uuid>")
+  const rawId = String(src.id ?? src.card_id ?? src.memory_id ?? "");
+  const id = rawId && !String(label).includes(rawId) ? rawId : "";
   const score = typeof src.score === "number" ? src.score : null;
   return { key: `${id || label}-${i}`, label, kind, project, id, score };
+}
+
+// Minimal, safe Markdown renderer for answers: headings, bullets, **bold**, `code`. No HTML injection.
+function mdInline(text, keyBase) {
+  const out = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0, m, k = 0;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const tok = m[0];
+    if (tok.startsWith("**")) out.push(<strong key={`${keyBase}-b${k++}`} style={{ color: "var(--heading)" }}>{tok.slice(2, -2)}</strong>);
+    else out.push(<code key={`${keyBase}-c${k++}`} style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>{tok.slice(1, -1)}</code>);
+    last = m.index + tok.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function MarkdownLite({ text }) {
+  const lines = String(text ?? "").split("\n");
+  return (
+    <>
+      {lines.map((ln, i) => {
+        const h = ln.match(/^(#{1,4})\s+(.*)$/);
+        if (h) return <div key={i} style={{ fontWeight: 700, color: "var(--heading)", fontSize: h[1].length <= 1 ? 15 : 14, margin: i ? "10px 0 4px" : "0 0 4px" }}>{mdInline(h[2], i)}</div>;
+        const b = ln.match(/^\s*[-*•]\s+(.*)$/);
+        if (b) return <div key={i} style={{ paddingLeft: 14, textIndent: -10 }}>• {mdInline(b[1], i)}</div>;
+        if (!ln.trim()) return <div key={i} style={{ height: 8 }} />;
+        return <div key={i}>{mdInline(ln, i)}</div>;
+      })}
+    </>
+  );
 }
 
 function AskBrainTab({ call, onCelebrate }) {
@@ -3283,7 +3318,7 @@ function AskBrainTab({ call, onCelebrate }) {
         {result && (
           <>
             <div className="lib-count-row" style={{ marginTop: 14 }}>Q: {asked}</div>
-            <div className="ask-answer">{result.answer}</div>
+            <div className="ask-answer" style={{ whiteSpace: "normal" }}><MarkdownLite text={result.answer} /></div>
             <div className="ccc-section-title" style={{ marginTop: 14 }}>
               Sources <span className="ccc-section-sub">{result.sources.length} cited</span>
             </div>
