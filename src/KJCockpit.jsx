@@ -8,6 +8,41 @@ const GW_SESSION_KEY = "gw_key";   // sessionStorage key for gateway API key
 const TOUR_SEEN_KEY  = "kje_cockpit_tour_v1";
 
 // ---------------------------------------------------------------------------
+// Slug synonyms — typed/searched aliases that resolve to a canonical slug
+// ---------------------------------------------------------------------------
+const SLUG_ALIASES = {
+  "kje-mcp":         ["brain","kjbrain","kjb","jim-brain","jim_brain"],
+  "reel_estate_kit": ["reelestatekit","rekz","rek"],
+  "iamstillhere":    ["iasy","iash","iamstillyours"],
+  "westcoaststylez": ["wcstylez","stylez","wcsz"],
+  "avacallz":        ["ava","avacallz2","acz"],
+  "kjrouterz":       ["routerz"],
+  "rankenginez":     ["seo","rez"],
+};
+
+const ALIAS_TO_CANONICAL = Object.fromEntries(
+  Object.entries(SLUG_ALIASES).flatMap(([canon, aliases]) =>
+    aliases.map(a => [a.toLowerCase(), canon])
+  )
+);
+
+// Typed value -> canonical slug. Already-canonical or unknown values pass through unchanged.
+function resolveSlugAlias(input) {
+  const v = (input ?? "").trim();
+  if (!v) return v;
+  return ALIAS_TO_CANONICAL[v.toLowerCase()] ?? v;
+}
+
+// Does query match this slug by id, label, or any known alias?
+function slugMatchesQuery(slugId, label, query) {
+  const q = (query ?? "").trim().toLowerCase();
+  if (!q) return true;
+  if ((slugId ?? "").toLowerCase().includes(q)) return true;
+  if ((label ?? "").toLowerCase().includes(q)) return true;
+  return (SLUG_ALIASES[slugId] ?? []).some(a => a.toLowerCase().includes(q));
+}
+
+// ---------------------------------------------------------------------------
 // EDIT HERE — product registry grouped link directory
 // ---------------------------------------------------------------------------
 const PRODUCT_REGISTRY = {
@@ -1602,7 +1637,8 @@ function MailPanel({ call, onHelp }) {
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
-    const path = `/brain/cards?limit=30${proj ? `&project=${encodeURIComponent(proj)}` : ""}`;
+    const resolvedProj = resolveSlugAlias(proj);
+    const path = `/brain/cards?limit=30${resolvedProj ? `&project=${encodeURIComponent(resolvedProj)}` : ""}`;
     const { status, data } = await call("GET", path).catch(() => ({ status: 0, data: null }));
     setLoading(false);
     if (status === 200) setCards(Array.isArray(data) ? data : (data?.cards ?? []));
@@ -1874,9 +1910,9 @@ function VaultPanel({ call, onHelp }) {
     }
   };
 
-  const filteredProjects = projects.filter(p =>
-    !projectFilter || p.toLowerCase().includes(projectFilter.toLowerCase())
-  );
+  const filteredProjects = projects
+    .filter(p => slugMatchesQuery(p, p, projectFilter))
+    .sort((a, b) => a.localeCompare(b));
 
   const secretKeys = Object.keys(secrets).filter(k =>
     !keyFilter || k.toLowerCase().includes(keyFilter.toLowerCase())
@@ -2353,7 +2389,7 @@ function LibraryTab({ call }) {
       const p = c.project ?? "—";
       counts[p] = (counts[p] ?? 0) + 1;
     }
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]));
   }, [cards]);
 
   const filteredCards = useMemo(() => {
@@ -2849,7 +2885,8 @@ function CCCTab({ call }) {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       if (q) {
         const hay = `${r.card.title ?? ""} ${r.lane} ${r.task} ${r.card.content ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        const aliasHit = (SLUG_ALIASES[r.lane] ?? []).some(a => a.toLowerCase().includes(q));
+        if (!hay.includes(q) && !aliasHit) return false;
       }
       return true;
     });
@@ -2857,7 +2894,7 @@ function CCCTab({ call }) {
 
   const sendRelay = async (e) => {
     e.preventDefault();
-    const toV = to.trim(), fromV = from.trim(), msgV = message.trim();
+    const toV = resolveSlugAlias(to), fromV = from.trim(), msgV = message.trim();
     const missing = [!toV && "To SC", !fromV && "From / task", !msgV && "Message"].filter(Boolean);
     if (missing.length) { setFormErr(`Required: ${missing.join(", ")}`); return; }
     setFormErr(null);
@@ -2902,6 +2939,9 @@ function CCCTab({ call }) {
             />
             <datalist id="ccc-lane-list">
               {laneOptions.map(p => <option key={p} value={p} />)}
+              {Object.entries(SLUG_ALIASES).flatMap(([canon, aliases]) =>
+                aliases.map(a => <option key={`${canon}-${a}`} value={a} />)
+              )}
             </datalist>
             <input
               className="lib-search"
@@ -3150,7 +3190,7 @@ function NudgePanel({ call }) {
   };
 
   const addCustom = () => {
-    const v = custom.trim();
+    const v = resolveSlugAlias(custom.trim());
     if (!v) return;
     setErr(null);
     setSelected(cur => cur.includes(v) ? cur : [...cur, v]);
@@ -3203,6 +3243,9 @@ function NudgePanel({ call }) {
           onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} />
         <datalist id="nudge-lane-list">
           {slugs.map(s => <option key={s} value={s} />)}
+          {Object.entries(SLUG_ALIASES).flatMap(([canon, aliases]) =>
+            aliases.map(a => <option key={`${canon}-${a}`} value={a} />)
+          )}
         </datalist>
         <button type="button" className="btn-sm btn-secondary" onClick={addCustom}>+ Add</button>
         <button type="button" className="btn-sm btn-primary" onClick={nudge} disabled={busy}>
