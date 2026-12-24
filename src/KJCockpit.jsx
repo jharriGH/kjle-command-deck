@@ -142,7 +142,7 @@ const QUICK_COMMANDS = [
   },
 ];
 
-const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "CCC", "Progress", "Ask Brain", "Memories", "Help"];
+const TABS = ["Dashboard", "Approvals", "Mail", "Activity", "Vault", "Products", "Commands", "Library", "Card Lookup", "CCC", "Progress", "Ask Brain", "Memories", "Help"];
 const PROG_MILESTONE_KEY = "kje_prog_last_overall";   // localStorage: last seen Overall Progress %
 const NUDGE_LOG_KEY = "kje_nudge_log";                // sessionStorage: recent nudges
 
@@ -1184,6 +1184,11 @@ function Panel({ label, badge, badgeClass = "", className = "", style = {}, chil
       <div className="panel-body">{children}</div>
     </div>
   );
+}
+
+function parseCardStatus(content) {
+  const m = /^\s*STATUS:\s*(\S+)/mi.exec(content ?? "");
+  return m ? m[1].toLowerCase() : null;
 }
 
 function ago(ts) {
@@ -2333,6 +2338,189 @@ function extractStatusLine(content) {
     if (/^(STATUS|NEXT|WORKING ON|DONE|IN PROGRESS|TASK)/i.test(line)) return line;
   }
   return lines[0] ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// Card Lookup tab — search + detail view over Brain cards
+// ---------------------------------------------------------------------------
+function CardLookupTab({ call, onHelp }) {
+  const [cards, setCards] = useState([]);
+  const [extra, setExtra] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [projectFilter, setProjectFilter] = useState("All");
+
+  const [detail, setDetail] = useState(null); // { card, full, loading, err }
+
+  const [showToast, toastNode] = useTimedToast(2500);
+
+  const fetchList = useCallback(async () => {
+    setLoading(true); setErr(null);
+    const { status, data } = await call("GET", "/brain/cards?limit=50").catch(() => ({ status: 0, data: null }));
+    setLoading(false);
+    if (status === 200) setCards(Array.isArray(data) ? data : (data?.cards ?? []));
+    else setErr(`HTTP ${status}`);
+  }, [call]);
+
+  useEffect(() => { fetchList(); }, [fetchList]);
+
+  // debounce typed query ~300ms
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  // server-side title search supplements the initial 50-card window
+  useEffect(() => {
+    let alive = true;
+    if (!debouncedQuery) { setExtra([]); return; }
+    (async () => {
+      const { status, data } = await call("GET", `/brain/cards?title=${encodeURIComponent(debouncedQuery)}`).catch(() => ({ status: 0, data: null }));
+      if (!alive || status !== 200) return;
+      setExtra(Array.isArray(data) ? data : (data?.cards ?? []));
+    })();
+    return () => { alive = false; };
+  }, [call, debouncedQuery]);
+
+  const pool = useMemo(() => {
+    const byKey = new Map();
+    for (const c of [...cards, ...extra]) {
+      const key = c.id ?? c.title;
+      if (key != null && !byKey.has(key)) byKey.set(key, c);
+    }
+    return [...byKey.values()].sort((a, b) =>
+      new Date(b.updated_at ?? b.created_at ?? b.saved_at ?? 0) - new Date(a.updated_at ?? a.created_at ?? a.saved_at ?? 0)
+    );
+  }, [cards, extra]);
+
+  // Same alphabetically-sorted-slug-list pattern used by the other pickers in this file.
+  const projectOptions = useMemo(() => {
+    const set = new Set();
+    for (const c of pool) if (c.project) set.add(c.project);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [pool]);
+
+  const resolvedProjectFilter = projectFilter === "All" ? "All" : resolveSlugAlias(projectFilter);
+
+  const filtered = useMemo(() => {
+    const q = debouncedQuery.toLowerCase();
+    return pool.filter(c => {
+      if (resolvedProjectFilter !== "All" && (c.project ?? "") !== resolvedProjectFilter) return false;
+      if (q) {
+        const hay = `${c.title ?? ""} ${c.project ?? ""} ${c.content ?? ""}`.toLowerCase();
+        const aliasHit = c.project && slugMatchesQuery(c.project, c.project, q);
+        if (!hay.includes(q) && !aliasHit) return false;
+      }
+      return true;
+    });
+  }, [pool, resolvedProjectFilter, debouncedQuery]);
+
+  const openDetail = async (card) => {
+    setDetail({ card, full: null, loading: true, err: null });
+    const id = card.id;
+    let res = id != null
+      ? await call("GET", `/brain/cards/${encodeURIComponent(id)}`).catch(() => ({ status: 0, data: null }))
+      : { status: 0, data: null };
+    if (res.status !== 200 || !res.data) {
+      res = await call("GET", `/brain/cards?title=${encodeURIComponent(card.title ?? "")}`).catch(() => ({ status: 0, data: null }));
+    }
+    let full = null;
+    if (res.status === 200 && res.data) {
+      const arr = Array.isArray(res.data) ? res.data : (res.data?.cards ?? [res.data]);
+      full = arr.find(c => (card.id != null && c.id === card.id) || c.title === card.title) ?? arr[0] ?? null;
+    }
+    setDetail(d => (d && d.card === card) ? { card, full, loading: false, err: full ? null : "Could not load full card" } : d);
+  };
+
+  const closeDetail = () => setDetail(null);
+
+  const copyBody = async (text) => {
+    const ok = await copyText(text ?? "");
+    showToast(ok ? "Card body copied" : "Copy failed — clipboard blocked", ok);
+  };
+
+  const statusClass = (s) => (s === "answered" || s === "complete" ? "green" : s === "blocked" ? "red" : "amber");
+
+  return (
+    <div className="full-tab-panel" data-tour="cardlookup-panel">
+      <Panel label="Card Lookup" badge={`${filtered.length}/${pool.length}`} badgeClass="violet"
+        style={{ flex: 1, minHeight: 0 }} refreshing={loading} onHelp={onHelp}>
+        <div className="lib-controls">
+          <input
+            className="lib-search"
+            placeholder="Search title, project, content…"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+          <select className="lib-select" value={projectFilter} onChange={e => setProjectFilter(e.target.value)}>
+            <option value="All">All projects</option>
+            {projectOptions.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <button className="btn-sm btn-secondary" onClick={fetchList} disabled={loading}>
+            {loading ? <span className="spinner" /> : "↻ Refresh"}
+          </button>
+        </div>
+
+        {err && <div className="error-txt" style={{ marginBottom: 10 }}>{err}</div>}
+        <div className="lib-count-row">
+          {loading && pool.length === 0 ? "Loading…" : `Showing ${filtered.length} of ${pool.length} card${pool.length !== 1 ? "s" : ""}`}
+        </div>
+
+        {!loading && !err && filtered.length === 0 && (
+          <div className="muted-txt" style={{ padding: "20px 0", textAlign: "center" }}>No cards found</div>
+        )}
+
+        {!detail && filtered.map((c, i) => {
+          const status = parseCardStatus(c.content);
+          const ts = c.updated_at ?? c.created_at ?? c.saved_at;
+          return (
+            <div className="lib-card-row" key={c.id ?? c.title ?? i} onClick={() => openDetail(c)}>
+              <div className="lib-card-title">{c.title}</div>
+              <div className="lib-card-meta">
+                {c.project && <span className="tag">{c.project}</span>}
+                {status && <span className={`tag ${statusClass(status)}`}>{status}</span>}
+                <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: "auto" }}>{ago(ts)}</span>
+              </div>
+              {c.content && <div className="lib-card-preview">{c.content}</div>}
+            </div>
+          );
+        })}
+
+        {detail && (() => {
+          const shown = detail.full ?? detail.card;
+          const status = parseCardStatus(shown.content);
+          return (
+            <div className="lib-card-expanded">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                <span style={{ fontWeight: 700, fontSize: 14, color: "var(--heading)", flex: 1, minWidth: 0 }}>
+                  {shown.title}
+                </span>
+                {detail.loading && <span className="spinner" />}
+                <button className="btn-sm btn-secondary" onClick={closeDetail}>← Back</button>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
+                {shown.project && <span className="tag">{shown.project}</span>}
+                {status && <span className={`tag ${statusClass(status)}`}>{status}</span>}
+                <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                  {ago(shown.updated_at ?? shown.created_at ?? shown.saved_at)}
+                </span>
+              </div>
+              {detail.err && <div className="error-txt" style={{ marginBottom: 8 }}>{detail.err}</div>}
+              <pre className="lib-card-full-content">{shown.content ?? ""}</pre>
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                <button className="btn-sm btn-primary" onClick={() => copyBody(shown.content)}>Copy card body</button>
+                <button className="btn-sm btn-secondary" onClick={closeDetail}>Close</button>
+              </div>
+            </div>
+          );
+        })()}
+      </Panel>
+      {toastNode}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -3832,6 +4020,9 @@ export default function KJCockpit() {
           )}
           {activeTab === "Library" && (
             <LibraryTab call={call} />
+          )}
+          {activeTab === "Card Lookup" && (
+            <CardLookupTab call={call} />
           )}
           {activeTab === "CCC" && (
             <CCCTab call={call} />
